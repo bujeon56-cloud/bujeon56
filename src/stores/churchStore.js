@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { isProtectedAccount } from '../utils/protectedAccounts.js';
 import { normalizeStudentFields, compareStudentNames } from '../utils/studentFields.js';
 import { compareGroups } from '../utils/groupOrder.js';
+import { orderCheckItems } from '../utils/attendanceChecks.js';
 import { isPastYear } from '../utils/sundays.js';
 import { isInAttendanceStats, isOnAttendanceRoster, newcomerAttendanceUpdate, newcomerGraduationDate } from '../utils/newcomers.js';
 import { DBService } from '../api/storage';
@@ -39,10 +40,11 @@ export const useChurchStore = defineStore('church', {
         .filter(g => g.year === state.currentYear && g.departmentId === 'part2')
         .sort(compareGroups);
     },
-    // Active check items
-    activeCheckItems: (state) => {
-      return state.checkItems.filter(item => item.enabled !== false);
+    orderedCheckItems: (state) => {
+      const attendance = state.checkItems.find(item => item.id === 'attendance');
+      return orderCheckItems(state.checkItems, attendance?.customCheckItemOrder);
     },
+    activeCheckItems: (state) => state.orderedCheckItems.filter(item => item.enabled !== false),
     // Get students for a specific group
     getStudentsByGroup: (state) => (groupId, date) => {
       return state.students.filter(s => s.groupId === groupId && s.year === state.currentYear && s.active !== false && isOnAttendanceRoster(s, date)).sort(compareStudentNames);
@@ -94,7 +96,7 @@ export const useChurchStore = defineStore('church', {
           years.push(firstYear);
         }
         if (account.user !== user) return;
-        if (isAdmin && !checkItems.length) {
+        if (isAdmin && !checkItems.some(item => item.id === 'attendance')) {
           const item = { id: 'attendance', label: '출석', points: 2, enabled: true, isDefault: true, color: 'emerald' };
           await DBService.set('checkItems', item.id, item);
           checkItems.push(item);
@@ -287,6 +289,10 @@ export const useChurchStore = defineStore('church', {
     },
 
     // --- Check Items & Talent Points Management ---
+    async saveCheckItemOrder(ids) {
+      await this.updateCheckItem('attendance', { customCheckItemOrder: ids });
+    },
+
     async addCheckItem({ label, points = 2, color = 'blue', maxDays = 0 }) {
       const id = `item_${Date.now()}`;
       const item = {

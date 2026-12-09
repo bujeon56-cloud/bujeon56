@@ -3,7 +3,17 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {STUDENT_GRADES,studentGrade,gradeLabel,phoneDigits,formatPhone,normalizeStudentFields} from '../src/utils/studentFields.js';
-import {clearedAttendance} from '../src/utils/attendanceChecks.js';
+import {clearedAttendance, orderCheckItems} from '../src/utils/attendanceChecks.js';
+
+test('check item ordering pins attendance and preserves unlisted items in their original order', () => {
+  const items = ['qt', 'attendance', 'prayer', 'reading', 'notes'].map(id => ({ id }));
+  const ids = list => list.map(item => item.id);
+
+  assert.deepEqual(ids(orderCheckItems(items)), ['attendance', 'qt', 'prayer', 'reading', 'notes']);
+  assert.deepEqual(ids(orderCheckItems(items, ['reading', 'deleted', 'attendance', 'qt'])),
+    ['attendance', 'reading', 'qt', 'prayer', 'notes']);
+  assert.deepEqual(ids(items), ['qt', 'attendance', 'prayer', 'reading', 'notes']);
+});
 import {attendanceReportPart} from '../src/utils/attendanceReport.js';
 import {attendanceExportSheet, writeAttendanceExcel} from '../src/utils/attendanceReportExport.js';
 import {createAttendanceHwp} from '../src/utils/attendanceHwp.js';

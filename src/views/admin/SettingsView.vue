@@ -26,9 +26,9 @@
       <!-- Check Items List -->
       <div class="divide-y divide-slate-100">
         <div 
-          v-for="item in church.checkItems" 
+          v-for="(item, index) in displayedCheckItems"
           :key="item.id"
-          class="p-4 sm:p-5 flex items-center justify-between gap-4 hover:bg-slate-50/60 transition"
+          class="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50/60 transition"
         >
           <div class="flex min-w-0 items-center gap-2 sm:gap-3">
             <div
@@ -71,6 +71,20 @@
             </div>
 
             <div class="flex items-center gap-1">
+              <template v-if="item.id !== 'attendance'">
+                <button type="button" :aria-label="`${item.label} 위로 이동`" title="위로 이동"
+                  :disabled="savingOrder || index <= firstCustomIndex"
+                  class="rounded-xl p-1.5 text-slate-500 enabled:hover:bg-blue-50 enabled:hover:text-blue-700 disabled:opacity-30"
+                  @click="moveCheckItem(index, -1)">
+                  <ArrowUp class="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button type="button" :aria-label="`${item.label} 아래로 이동`" title="아래로 이동"
+                  :disabled="savingOrder || index === displayedCheckItems.length - 1"
+                  class="rounded-xl p-1.5 text-slate-500 enabled:hover:bg-blue-50 enabled:hover:text-blue-700 disabled:opacity-30"
+                  @click="moveCheckItem(index, 1)">
+                  <ArrowDown class="h-4 w-4" aria-hidden="true" />
+                </button>
+              </template>
               <button 
                 @click="openEditCheckItemModal(item)" 
                 class="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition"
@@ -89,6 +103,17 @@
             </div>
           </div>
         </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 p-5">
+        <div class="text-xs text-slate-500">
+          <p>출석은 맨 위에 고정됩니다. 순서를 바꾼 뒤 저장하기를 누르면 각 반 출석부에 반영됩니다.</p>
+          <p v-if="orderError" role="alert" class="mt-1 text-rose-700">{{ orderError }}</p>
+          <p v-else-if="orderSaved" role="status" class="mt-1 text-emerald-700">항목 순서를 저장했습니다.</p>
+        </div>
+        <VBtn color="primary" variant="flat" :disabled="!orderChanged || savingOrder"
+          :loading="savingOrder" @click="saveOrder">
+          저장하기
+        </VBtn>
       </div>
     </VCard>
 
@@ -303,12 +328,50 @@ import { VBtn } from 'vuetify/components/VBtn';
 import { VCard } from 'vuetify/components/VCard';
 import { useChurchStore } from '../../stores/churchStore';
 import { authErrorMessage } from '../../stores/authStore';
-import { checkItemMaxDays, WEEK_DAYS } from '../../utils/attendanceChecks.js';
+import { checkItemMaxDays, orderCheckItems, WEEK_DAYS } from '../../utils/attendanceChecks.js';
 import { isPastYear } from '../../utils/sundays.js';
 import Modal from '../../components/Modal.vue';
-import { Sliders, Calendar, CheckSquare, Coins, Plus, Edit2, Trash2 } from 'lucide-vue-next';
+import { ArrowDown, ArrowUp, Sliders, Calendar, CheckSquare, Coins, Plus, Edit2, Trash2 } from 'lucide-vue-next';
 
 const church = useChurchStore();
+
+const draftOrder = ref(null);
+const savingOrder = ref(false);
+const orderSaved = ref(false);
+const orderError = ref('');
+const displayedCheckItems = computed(() => draftOrder.value
+  ? orderCheckItems(church.orderedCheckItems, draftOrder.value)
+  : church.orderedCheckItems);
+const firstCustomIndex = computed(() => displayedCheckItems.value.findIndex(item => item.id !== 'attendance'));
+const orderChanged = computed(() => displayedCheckItems.value.some((item, index) => item.id !== church.orderedCheckItems[index].id));
+
+function moveCheckItem(index, direction) {
+  const items = [...displayedCheckItems.value];
+  const targetIndex = index + direction;
+  if (savingOrder.value || index < firstCustomIndex.value || targetIndex < firstCustomIndex.value || targetIndex >= items.length) return;
+
+  const [item] = items.splice(index, 1);
+  items.splice(targetIndex, 0, item);
+  draftOrder.value = items.filter(item => item.id !== 'attendance').map(item => item.id);
+  orderSaved.value = false;
+  orderError.value = '';
+}
+
+async function saveOrder() {
+  if (savingOrder.value || !orderChanged.value) return;
+
+  savingOrder.value = true;
+  orderError.value = '';
+  try {
+    await church.saveCheckItemOrder(displayedCheckItems.value.filter(item => item.id !== 'attendance').map(item => item.id));
+    draftOrder.value = null;
+    orderSaved.value = true;
+  } catch {
+    orderError.value = '항목 순서를 저장하지 못했습니다. 다시 시도해주세요.';
+  } finally {
+    savingOrder.value = false;
+  }
+}
 
 const showItemModal = ref(false);
 const isEditingItem = ref(false);

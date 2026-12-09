@@ -27,3 +27,10 @@ export function clearedAttendance(records, students, checkItems, timestamp) {
   }
   return result;
 }
+
+export function orderCheckItems(items, customOrder) {
+  const ids = Array.isArray(customOrder) ? customOrder : [];
+  const positions = new Map(ids.map((id, index) => [id, index]));
+  const position = item => item.id === 'attendance' ? -1 : (positions.get(item.id) ?? ids.length);
+  return [...items].sort((first, second) => position(first) - position(second));
+}
