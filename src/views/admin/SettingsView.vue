@@ -12,6 +12,12 @@
           <p class="text-xs text-slate-500 mt-1">
             항목마다 체크박스 또는 주간 일수 선택을 설정하고 달란트 점수를 정할 수 있습니다.
           </p>
+          <p class="mt-2 flex items-start gap-1.5 text-xs text-red-700">
+            <GripVertical class="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              <strong>순서변경 :</strong> 왼쪽 손잡이를 위아래로 끌어 옮긴 뒤 <strong>저장하기</strong>를 눌러 주세요. 출석은 맨 위에 고정됩니다.
+            </span>
+          </p>
         </div>
 
         <VBtn
@@ -24,13 +30,27 @@
       </div>
 
       <!-- Check Items List -->
-      <div class="divide-y divide-slate-100">
+      <Draggable
+        :model-value="displayedCheckItems"
+        item-key="id"
+        handle=".check-item-drag-handle"
+        :move="canMoveCheckItem"
+        :disabled="savingOrder || showOrderModal"
+        :animation="150"
+        ghost-class="opacity-50"
+        class="divide-y divide-slate-100"
+        @update:model-value="updateDraftOrder"
+      >
+        <template #item="{ element: item }">
         <div 
-          v-for="(item, index) in displayedCheckItems"
-          :key="item.id"
           class="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50/60 transition"
         >
           <div class="flex min-w-0 items-center gap-2 sm:gap-3">
+            <span v-if="item.id !== 'attendance'" title="끌어서 순서 변경"
+              class="check-item-drag-handle inline-flex size-9 shrink-0 touch-none select-none items-center justify-center rounded-lg text-slate-500 cursor-grab hover:bg-slate-100 active:cursor-grabbing">
+              <GripVertical class="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span v-else class="size-9 shrink-0" aria-hidden="true"></span>
             <div
               class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9"
               :class="getItemColorClass(item)"
@@ -71,20 +91,6 @@
             </div>
 
             <div class="flex items-center gap-1">
-              <template v-if="item.id !== 'attendance'">
-                <button type="button" :aria-label="`${item.label} 위로 이동`" title="위로 이동"
-                  :disabled="savingOrder || index <= firstCustomIndex"
-                  class="rounded-xl p-1.5 text-slate-500 enabled:hover:bg-blue-50 enabled:hover:text-blue-700 disabled:opacity-30"
-                  @click="moveCheckItem(index, -1)">
-                  <ArrowUp class="h-4 w-4" aria-hidden="true" />
-                </button>
-                <button type="button" :aria-label="`${item.label} 아래로 이동`" title="아래로 이동"
-                  :disabled="savingOrder || index === displayedCheckItems.length - 1"
-                  class="rounded-xl p-1.5 text-slate-500 enabled:hover:bg-blue-50 enabled:hover:text-blue-700 disabled:opacity-30"
-                  @click="moveCheckItem(index, 1)">
-                  <ArrowDown class="h-4 w-4" aria-hidden="true" />
-                </button>
-              </template>
               <button 
                 @click="openEditCheckItemModal(item)" 
                 class="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition"
@@ -103,19 +109,29 @@
             </div>
           </div>
         </div>
-      </div>
+        </template>
+      </Draggable>
       <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 p-5">
         <div class="text-xs text-slate-500">
-          <p>출석은 맨 위에 고정됩니다. 순서를 바꾼 뒤 저장하기를 누르면 각 반 출석부에 반영됩니다.</p>
           <p v-if="orderError" role="alert" class="mt-1 text-rose-700">{{ orderError }}</p>
           <p v-else-if="orderSaved" role="status" class="mt-1 text-emerald-700">항목 순서를 저장했습니다.</p>
         </div>
         <VBtn color="primary" variant="flat" :disabled="!orderChanged || savingOrder"
-          :loading="savingOrder" @click="saveOrder">
+          :loading="savingOrder" @click="showOrderModal = true">
           저장하기
         </VBtn>
       </div>
     </VCard>
+
+    <Modal v-model="showOrderModal" title="저장하시겠습니까?">
+      <p class="text-sm text-slate-700">변경한 항목 순서가 각 반 출석부에 반영됩니다.</p>
+      <template #footer>
+        <VBtn type="button" variant="text" @click="showOrderModal = false">취소</VBtn>
+        <VBtn type="button" color="primary" variant="flat" :disabled="!orderChanged || savingOrder" @click="saveOrder">
+          저장
+        </VBtn>
+      </template>
+    </Modal>
 
     <!-- Section 2: Year Management (매년 새로 만들어짐) -->
     <VCard color="surface" variant="flat" rounded="xl" border>
@@ -324,6 +340,7 @@
 
 <script setup>
 import { ref, computed } from 'vue';
+import Draggable from 'vuedraggable';
 import { VBtn } from 'vuetify/components/VBtn';
 import { VCard } from 'vuetify/components/VCard';
 import { useChurchStore } from '../../stores/churchStore';
@@ -331,35 +348,34 @@ import { authErrorMessage } from '../../stores/authStore';
 import { checkItemMaxDays, orderCheckItems, WEEK_DAYS } from '../../utils/attendanceChecks.js';
 import { isPastYear } from '../../utils/sundays.js';
 import Modal from '../../components/Modal.vue';
-import { ArrowDown, ArrowUp, Sliders, Calendar, CheckSquare, Coins, Plus, Edit2, Trash2 } from 'lucide-vue-next';
+import { GripVertical, Sliders, Calendar, CheckSquare, Coins, Plus, Edit2, Trash2 } from 'lucide-vue-next';
 
 const church = useChurchStore();
 
 const draftOrder = ref(null);
+const showOrderModal = ref(false);
 const savingOrder = ref(false);
 const orderSaved = ref(false);
 const orderError = ref('');
 const displayedCheckItems = computed(() => draftOrder.value
   ? orderCheckItems(church.orderedCheckItems, draftOrder.value)
   : church.orderedCheckItems);
-const firstCustomIndex = computed(() => displayedCheckItems.value.findIndex(item => item.id !== 'attendance'));
-const orderChanged = computed(() => displayedCheckItems.value.some((item, index) => item.id !== church.orderedCheckItems[index].id));
+const orderChanged = computed(() => displayedCheckItems.value.some((item, index) => item.id !== church.orderedCheckItems[index]?.id));
 
-function moveCheckItem(index, direction) {
-  const items = [...displayedCheckItems.value];
-  const targetIndex = index + direction;
-  if (savingOrder.value || index < firstCustomIndex.value || targetIndex < firstCustomIndex.value || targetIndex >= items.length) return;
+function canMoveCheckItem({ draggedContext, relatedContext }) {
+  return draggedContext.futureIndex !== 0 || relatedContext.list[0]?.id !== 'attendance';
+}
 
-  const [item] = items.splice(index, 1);
-  items.splice(targetIndex, 0, item);
+function updateDraftOrder(items) {
   draftOrder.value = items.filter(item => item.id !== 'attendance').map(item => item.id);
   orderSaved.value = false;
   orderError.value = '';
 }
 
 async function saveOrder() {
-  if (savingOrder.value || !orderChanged.value) return;
+  if (!showOrderModal.value || savingOrder.value || !orderChanged.value) return;
 
+  showOrderModal.value = false;
   savingOrder.value = true;
   orderError.value = '';
   try {
