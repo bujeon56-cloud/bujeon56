@@ -1,10 +1,10 @@
 <template>
-  <div class="min-h-screen bg-slate-50 flex flex-col pb-20 md:pb-6">
+  <div class="min-h-screen bg-slate-50 flex flex-col pb-[calc(7rem+env(safe-area-inset-bottom))] sm:pb-20 md:pb-6">
     <AppHeader />
 
     <!-- Admin Navigation Header -->
     <div class="bg-white border-b border-slate-200">
-      <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div class="flex items-center gap-2">
           <span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
           <h2 class="font-extrabold text-slate-800 text-sm sm:text-base">
@@ -16,7 +16,7 @@
         </div>
 
         <!-- Navigation Tabs (Desktop & Tablet) -->
-        <nav aria-label="관리자 메뉴" class="hidden min-w-0 items-center gap-1 overflow-x-auto md:flex">
+        <nav aria-label="관리자 메뉴" class="hidden min-w-0 items-center flex-wrap gap-1 md:flex md:justify-center">
           <router-link 
             to="/admin/dashboard" 
             class="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 flex-shrink-0"
@@ -93,7 +93,7 @@
     </main>
 
     <!-- Mobile Bottom Navigation for Admin -->
-    <nav aria-label="관리자 메뉴" class="pb-safe fixed inset-x-0 bottom-0 z-30 flex justify-between overflow-x-auto border-t border-slate-300 bg-slate-100 px-2 pt-1.5 md:hidden [&>a]:shrink-0">
+    <nav aria-label="관리자 메뉴" class="pb-safe fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 sm:grid-cols-8 border-t border-slate-300 bg-slate-100 px-2 pt-1.5 md:hidden [&>a]:min-h-11 [&>a]:justify-center [&>a]:whitespace-nowrap [&>a]:!px-0">
       <router-link 
         to="/admin/dashboard" 
         class="flex flex-col items-center gap-0.5 py-1 px-2 text-[10px] font-bold transition"
@@ -109,7 +109,7 @@
         exact-active-class="!text-indigo-600"
       >
         <Printer class="w-4 h-4" />
-        <span>출석통계(출력)</span>
+        <span>통계 출력</span>
       </router-link>
 
       <router-link 

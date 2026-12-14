@@ -1,13 +1,13 @@
 <template>
-  <div class="min-h-screen bg-slate-50 flex flex-col pb-24 md:pb-8">
+  <div class="min-h-screen bg-slate-50 flex flex-col pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-8">
     <AppHeader />
 
     <!-- Teacher Sub-nav Header -->
     <div class="border-b border-slate-200 bg-white">
-      <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
           <span class="h-2 w-2 shrink-0 rounded-full bg-emerald-400" aria-hidden="true"></span>
-          <div class="flex min-w-0 items-baseline gap-2">
+          <div class="flex min-w-0 flex-col gap-0.5 lg:flex-row lg:items-baseline lg:gap-2">
             <h2 class="min-w-0 truncate text-sm font-bold tracking-tight text-slate-900 sm:text-base">
               {{ currentGroupName }} 출석부
             </h2>
@@ -48,7 +48,7 @@
     </div>
 
     <!-- Main View Content (Responsive Width) -->
-    <main class="page-content mx-auto w-full min-w-0 max-w-4xl flex-1">
+    <main class="page-content mx-auto w-full min-w-0 max-w-7xl flex-1">
       <router-view v-if="church.initialized" />
       <p v-else-if="church.loading" role="status" class="p-4 text-sm text-slate-600">우리 반 출석부를 불러오는 중입니다.</p>
     </main>

@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia';
 import { isProtectedAccount } from '../utils/protectedAccounts.js';
 import { normalizeStudentFields, compareStudentNames } from '../utils/studentFields.js';
-import { compareGroups } from '../utils/groupOrder.js';
+import { compareGroups, groupNumber } from '../utils/groupOrder.js';
+import { collection } from '../api/firebase';
 import { orderCheckItems } from '../utils/attendanceChecks.js';
 import { isPastYear } from '../utils/sundays.js';
 import { isInAttendanceStats, isOnAttendanceRoster, newcomerAttendanceUpdate, newcomerGraduationDate } from '../utils/newcomers.js';
@@ -284,7 +285,32 @@ export const useChurchStore = defineStore('church', {
       if (!this.groups.some(group => group.id === id && group.year === year)) {
         throw new Error('선택한 연도에 삭제할 목장이 없습니다.');
       }
-      await DBService.delete('groups', id);
+      const filters = [
+        { field: 'groupId', op: '==', value: id },
+        { field: 'year', op: '==', value: year }
+      ];
+      await runTransaction(db, async transaction => {
+        const groupRef = doc(db, 'groups', id);
+        const group = (await transaction.get(groupRef)).data();
+        if (group?.year !== year) throw new Error('삭제할 목장을 다시 확인해주세요.');
+        // Read inactive students and newcomers as well as the displayed roster.
+        const targets = await Promise.all(['students', 'attendances', 'submissions'].map(async name => {
+          const entries = await DBService.getAll(name, filters, { serverOnly: true });
+          return entries.map(entry => doc(db, name, entry.id));
+        }));
+        const snapshots = await Promise.all(targets.flat().map(ref => transaction.get(ref)));
+        if (!admin.isAdmin || admin.user?.id !== actor.uid || auth.currentUser?.uid !== actor.uid || this.currentYear !== year) {
+          throw new Error('계정 또는 선택한 연도가 변경되었습니다. 다시 시도해 주세요.');
+        }
+        for (const snapshot of snapshots) {
+          const data = snapshot.data();
+          if (!data) continue;
+          if (data.groupId !== id || data.year !== year) throw new Error('목장 자료가 변경되었습니다. 다시 확인해주세요.');
+          transaction.delete(snapshot.ref);
+        }
+        transaction.delete(groupRef);
+      });
+      this.students = this.students.filter(student => student.groupId !== id || student.year !== year);
       this.groups = this.groups.filter(g => g.id !== id);
     },
 
@@ -450,6 +476,38 @@ export const useChurchStore = defineStore('church', {
       this.students = this.students.filter(student => student.id !== studentId);
     },
 
+    async importGroupStudents({ group, isNew, names, grade, gender }) {
+      const { year, departmentId, id: groupId } = group;
+      const checkYear = () => {
+        if (year !== this.currentYear) throw new Error('등록 연도가 변경되었습니다.');
+      };
+      checkYear();
+      const groupRef = doc(db, 'groups', groupId);
+      // Student creation rules require the group to exist before the student write.
+      if (isNew) {
+        await runTransaction(db, async transaction => {
+          const snapshot = await transaction.get(groupRef);
+          checkYear();
+          if (snapshot.exists()) throw new Error('목장 정보가 변경되었습니다. 다시 시도해주세요.');
+          transaction.set(groupRef, group);
+        });
+        this.groups.push(group);
+      }
+      const students = names.map(name => ({
+        id: doc(collection(db, 'students')).id, name, groupId, departmentId, year, grade, gender,
+        active: true, createdAt: new Date().toISOString()
+      }));
+      await runTransaction(db, async transaction => {
+        const current = (await transaction.get(groupRef)).data();
+        checkYear();
+        if (current?.year !== year || current.departmentId !== departmentId || groupNumber(current) !== groupNumber(group)) {
+          throw new Error('목장 정보가 변경되었습니다. 다시 확인해주세요.');
+        }
+        for (const student of students) transaction.set(doc(db, 'students', student.id), student);
+      });
+      this.students.push(...students);
+    },
+
     async addStudent(studentData) {
       studentData = normalizeStudentFields(studentData);
       if (!this.currentGroups.some(g => g.id === studentData.groupId)) {
@@ -478,8 +536,12 @@ export const useChurchStore = defineStore('church', {
     },
 
     async deleteStudent(id) {
-      await DBService.delete('students', id);
-      this.students = this.students.filter(s => s.id !== id);
+      const account = useAuthStore();
+      const student = this.students.find(s => s.id === id && s.year === this.currentYear);
+      if (!student || (!account.isAdmin && this.getTeacherGroup(account.user?.id)?.id !== student.groupId)) {
+        throw new Error('선택한 연도와 담당 목장을 확인해주세요.');
+      }
+      await this.updateStudent(id, {active:false, talentsDeleted:true});
     },
     async removeStudentWithTalents(id) {
       if (!useAuthStore().isAdmin) throw new Error('관리자만 학생과 달란트를 삭제할 수 있습니다.');

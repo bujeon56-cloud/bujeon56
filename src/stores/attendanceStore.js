@@ -289,7 +289,9 @@ export const useAttendanceStore = defineStore('attendance', {
       });
       const students = groupId ? churchStore.students.filter(student => student.groupId === groupId) : churchStore.students;
       const checkItems = churchStore.checkItems;
-      const excludedStudentIds = new Set(students.filter(student => student.talentsDeleted === true).map(student => student.id));
+      const eligibleStudentIds = new Set(students
+        .filter(student => student.active !== false && !student.talentsDeleted && (!student.year || student.year === year))
+        .map(student => student.id));
 
       // Filter attendance entries for the target month
       const savedMonthRecords = allAttendances.filter(entry => {
@@ -303,7 +305,7 @@ export const useAttendanceStore = defineStore('attendance', {
       monthRecords.forEach(dayEntry => {
         const records = dayEntry.records || {};
         Object.entries(records).forEach(([studentId, checks]) => {
-          if (excludedStudentIds.has(studentId)) return;
+          if (!eligibleStudentIds.has(studentId)) return;
           if (!studentPoints[studentId]) {
             studentPoints[studentId] = {
               points: 0,

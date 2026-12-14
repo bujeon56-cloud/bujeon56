@@ -41,7 +41,7 @@
     </div>
 
     <!-- Students Card List (Optimized for Mobile Viewing & Quick Contacts) -->
-    <div v-else class="grid grid-cols-1 gap-4 md:grid-cols-2">
+    <div v-else class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
       <div
         v-for="student in students"
         :key="student.id"
@@ -336,8 +336,12 @@ const saveStudent = async () => {
 };
 
 const confirmDelete = async (student) => {
-  if (confirm(`'${student.name}' 학생을 명단에서 삭제하시겠습니까?`)) {
-    await church.deleteStudent(student.id);
+  if (confirm(`'${student.name}' 학생과 모든 달의 달란트를 삭제하시겠습니까? 출석 기록은 보존됩니다.`)) {
+    try {
+      await church.deleteStudent(student.id);
+    } catch {
+      alert('학생을 삭제하지 못했습니다. 담당 목장과 연결 상태를 확인해주세요.');
+    }
   }
 };
 </script>

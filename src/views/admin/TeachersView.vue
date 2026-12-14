@@ -48,7 +48,7 @@
           </thead>
           <tbody class="divide-y divide-slate-100 text-xs text-slate-700">
             <tr
-              v-for="teacher in church.currentTeachers"
+              v-for="teacher in church.currentTeachers" :data-dept="church.getTeacherGroup(teacher.id)?.departmentId"
               :key="teacher.id"
               class="hover:bg-slate-50/70 transition"
             >

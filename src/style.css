@@ -9,6 +9,40 @@
   text-transform: none;
 }
 
+header .v-btn[data-tooltip] {
+  overflow: visible;
+  --v-hover-opacity: 0.07;
+}
+header .v-btn[data-tooltip] .v-btn__overlay {
+  opacity: 0 !important;
+}
+header .v-btn[data-tooltip]:is(:hover, :focus-visible) {
+  background-color: rgb(59 130 246 / 12%);
+}
+header .v-btn[data-tooltip]::before {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  padding: 5px 9px;
+  background: #f8fbff;
+  border: 1px solid #cbdcf4;
+  border-radius: 7px;
+  box-shadow: 0 2px 6px rgb(15 23 42 / 8%);
+  color: #334155;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+}
+header .v-btn[data-tooltip]:focus-visible::before {
+  visibility: visible;
+}
+@media (hover: hover) {
+  header .v-btn[data-tooltip]:hover::before { visibility: visible; }
+}
+
 .page-content {
   --page-gutter: clamp(1rem, 3.5vw, 2rem);
   padding-left: max(var(--page-gutter), env(safe-area-inset-left));
@@ -170,4 +204,65 @@ html:has(.teacher-attendance) {
 
 .teacher-attendance {
   overflow-x: clip;
+}
+
+@media screen {
+  .page-content, .app-modal {
+    overflow-wrap: anywhere;
+  }
+
+  :is(.page-content, .app-modal) :where(input, textarea, fieldset, .grid > *) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
+  :is(.page-content, .app-modal) .overflow-x-auto {
+    max-inline-size: 100%;
+    overscroll-behavior-inline: contain;
+  }
+
+  :is(.page-content, .app-modal) .overflow-x-auto table {
+    overflow-wrap: normal;
+  }
+
+  :is(.page-content, .app-modal) .overflow-x-auto th {
+    white-space: nowrap;
+  }
+}
+
+@media screen and (max-width: 639px) {
+  .page-content {
+    --page-gutter: clamp(0.625rem, 3vw, 1rem);
+    padding-block: 1rem;
+  }
+
+  .v-dialog > .v-overlay__content:has(.app-modal) {
+    margin: 0.5rem;
+    max-width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 1rem);
+  }
+
+  .app-modal .grid-cols-2 {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  }
+
+  .app-modal > :last-child.border-t > button {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+}
+
+@media screen and (max-height: 480px) {
+  .v-dialog .app-modal.v-card {
+    overflow-y: auto;
+    display: block;
+  }
+  header.sticky { position: static; }
+}
+
+@media screen {
+  [data-dept="part1"] { @apply bg-blue-50 border-blue-200; }
+  [data-dept="part2"] { @apply bg-emerald-50 border-emerald-200; }
+  :is(tr, button, .cursor-pointer)[data-dept="part1"]:hover { @apply bg-blue-100; }
+  :is(tr, button, .cursor-pointer)[data-dept="part2"]:hover { @apply bg-emerald-100; }
 }

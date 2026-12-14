@@ -177,7 +177,7 @@
     <!-- VIEW MODE 1: MOBILE OPTIMIZED LARGE CARD VIEW  -->
     <!-- (Highly Recommended for Seniors & Smartphones) -->
     <!-- ============================================== -->
-    <div v-else-if="viewMode === 'cards'" class="space-y-3">
+    <div v-else-if="viewMode === 'cards'" class="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <div
         v-for="(student, index) in groupStudents"
         :key="student.id"
@@ -189,7 +189,7 @@
         ]"
       >
         <!-- Card Header: Student Info & Today's Talent Badge -->
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex min-w-0 items-center gap-3">
             <!-- Student Avatar -->
             <div
@@ -231,7 +231,7 @@
         </div>
 
         <!-- Show the student's activities after attendance is marked. -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+        <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-2 pt-1">
           <template v-for="item in visibleCheckItems(isAttended(student.id))" :key="item.id">
             <div v-if="checkItemMaxDays(item)" class="col-span-full space-y-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
               <span class="text-xs font-black sm:text-sm">{{ item.label }} <span class="text-[11px] text-amber-600">1일당 +{{ item.points }}</span></span>
@@ -371,7 +371,7 @@
       <!-- Submit Action Button (Large & Distinct) -->
       <div class="pt-2">
         <!-- When already submitted -->
-        <div v-if="attendanceStore.isSubmitted" class="p-3.5 bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-2xl text-xs sm:text-sm font-bold flex items-center justify-between">
+        <div v-if="attendanceStore.isSubmitted" class="p-3.5 bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-2xl text-xs sm:text-sm font-bold flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <CheckCircle class="w-5 h-5 text-emerald-600 flex-shrink-0" />
             <div>

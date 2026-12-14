@@ -43,7 +43,7 @@
     </div>
     <template v-else>
     <!-- Monthly Summary Stat Cards (Clean: 1위/참여학생수 제거됨) -->
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
       <!-- Total Church Month Talents -->
       <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
         <div>
@@ -61,7 +61,7 @@
       </div>
 
       <!-- Part 1 Talents Total -->
-      <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+      <div data-dept="part1" class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
         <div>
           <div class="text-xs font-bold text-slate-400">1부 목장 총 달란트</div>
           <div class="text-2xl sm:text-3xl font-black text-blue-600 mt-0.5">
@@ -77,17 +77,17 @@
       </div>
 
       <!-- Part 2 Talents Total -->
-      <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+      <div data-dept="part2" class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
         <div>
           <div class="text-xs font-bold text-slate-400">2부 목장 총 달란트</div>
-          <div class="text-2xl sm:text-3xl font-black text-purple-600 mt-0.5">
-            {{ part2TotalTalents }}<span class="text-xs font-bold text-purple-500">점</span>
+          <div class="text-2xl sm:text-3xl font-black text-emerald-600 mt-0.5">
+            {{ part2TotalTalents }}<span class="text-xs font-bold text-emerald-500">점</span>
           </div>
           <div class="text-[11px] text-slate-400 mt-1">
             {{ church.part2Groups.length }}개 목장 합계
           </div>
         </div>
-        <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold flex-shrink-0">
+        <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold flex-shrink-0">
           <Award class="w-6 h-6" />
         </div>
       </div>
@@ -135,8 +135,8 @@
           <!-- Group Row (Clickable to Toggle) -->
           <div 
             @click="toggleGroup(g.id)"
-            class="p-4 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/90 transition select-none"
-            :class="isGroupExpanded(g.id) ? 'bg-blue-50/30' : 'bg-white'"
+            class="p-4 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/90 transition select-none"
+            :data-dept="g.departmentId"
           >
             <!-- Left: Group Name, Badge, Teacher Name -->
             <div class="flex items-center gap-3 min-w-0">
@@ -153,7 +153,7 @@
                 <div class="flex items-center gap-2 flex-wrap">
                   <span 
                     class="text-[10px] font-black px-1.5 py-0.5 rounded"
-                    :class="g.departmentId === 'part1' ? 'bg-blue-50 text-blue-700' : 'bg-blue-50 text-blue-700'"
+                    :class="g.departmentId === 'part1' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'"
                   >
                     {{ g.departmentName }}
                   </span>

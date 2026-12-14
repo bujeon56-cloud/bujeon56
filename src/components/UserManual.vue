@@ -1,5 +1,5 @@
 <template>
-  <VBtn v-if="accountId" type="button" aria-label="사용 매뉴얼" title="사용 매뉴얼" @click="opening = 'manual'"
+  <VBtn v-if="accountId" type="button" aria-label="사용 매뉴얼" data-tooltip="사용 매뉴얼" @click="opening = 'manual'"
     icon variant="text" size="44" class="shrink-0 text-slate-600">
     <BookOpen class="h-4 w-4" aria-hidden="true" />
   </VBtn>
@@ -28,9 +28,9 @@ const auth = useAuthStore();
 const accountId = computed(() => auth.user?.id);
 const roleLabel = computed(() => auth.isAdmin ? '관리자' : '반 계정');
 const description = computed(() => auth.isAdmin
-  ? '출석부 확인과 수정, 통계 출력, 목장·계정 관리, 달란트 및 연도 설정을 안내합니다.'
+  ? '출석 통계, 선생님과 목장 관리, 달란트 및 연도 설정을 안내합니다. ‘목장에 학생 일괄 등록’은 10~15쪽에서 확인하세요.'
   : '우리 반 출석 체크, 새친구와 학생 관리, 월별 달란트 조회, 출석부 제출 방법을 안내합니다.');
-const manualUrl = computed(() => `${import.meta.env.BASE_URL}manuals/${auth.isAdmin ? 'admin' : 'teacher'}-manual.pptx`);
+const manualUrl = computed(() => `${import.meta.env.BASE_URL}manuals/${auth.isAdmin ? 'admin-manual.pptx?v=20261214-2' : 'teacher-manual.pptx'}`);
 const opening = ref(null);
 const visible = computed({
   get: () => opening.value !== null,

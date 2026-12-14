@@ -22,7 +22,7 @@
     <p v-else-if="students.length === 0" class="rounded-2xl border border-slate-200 bg-white p-4 text-center text-slate-600">
       등록된 학생이 없습니다.
     </p>
-    <ul v-else aria-label="학생별 월간 달란트" class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+    <ul v-else aria-label="학생별 월간 달란트" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       <li v-for="student in students" :key="student.id"
         class="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm">
         <span class="min-w-0 break-all font-bold text-slate-900">{{ student.name }}</span>

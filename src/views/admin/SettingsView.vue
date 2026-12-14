@@ -160,7 +160,7 @@
 
       <div class="p-5">
         <p v-if="yearSwitchNotice" role="status" class="mb-3 text-sm text-emerald-700">{{ yearSwitchNotice }}</p>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <div 
             v-for="y in church.years" 
             :key="y.id"

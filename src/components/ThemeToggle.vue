@@ -3,7 +3,7 @@
     type="button"
     aria-label="다크 모드"
     :aria-pressed="darkMode"
-    :title="darkMode ? '다크 모드 끄기' : '다크 모드 켜기'"
+    :data-tooltip="darkMode ? '다크 모드 끄기' : '다크 모드 켜기'"
     icon
     variant="text"
     size="44"

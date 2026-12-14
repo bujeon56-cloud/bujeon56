@@ -53,7 +53,7 @@
           :disabled="loggingOut"
           :aria-label="loggingOut ? '로그아웃 중' : '로그아웃'"
           :aria-busy="loggingOut"
-          title="로그아웃"
+          data-tooltip="로그아웃"
           icon
           variant="text"
           size="44"

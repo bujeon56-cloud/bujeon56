@@ -34,7 +34,7 @@
       </div>
 
       <!-- Department Filter Buttons -->
-      <div class="flex items-center gap-1.5 w-full sm:w-auto justify-end">
+      <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto justify-end">
         <button
           @click="selectedDept = 'all'"
           class="px-3 py-1.5 rounded-xl text-xs font-bold transition"
@@ -45,14 +45,14 @@
         <button
           @click="selectedDept = 'part1'"
           class="px-3 py-1.5 rounded-xl text-xs font-bold transition"
-          :class="selectedDept === 'part1' ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+          :class="selectedDept === 'part1' ? 'bg-blue-600 text-white shadow-sm' : 'bg-blue-50 text-blue-800 hover:bg-blue-100'"
         >
           1부 ({{ church.part1Groups.length }}목장)
         </button>
         <button
           @click="selectedDept = 'part2'"
           class="px-3 py-1.5 rounded-xl text-xs font-bold transition"
-          :class="selectedDept === 'part2' ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+          :class="selectedDept === 'part2' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'"
         >
           2부 ({{ church.part2Groups.length }}목장)
         </button>
@@ -63,9 +63,9 @@
     <p v-else-if="attendanceStore.statsError" role="alert" class="text-sm text-rose-700">출석 통계를 불러오지 못했습니다. 새로고침으로 다시 시도해 주세요.</p>
 
     <!-- Church Overall Stats Summary Grid -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <div class="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3">
       <!-- Total Attendance Card -->
-      <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between col-span-2 sm:col-span-1 lg:col-span-1">
+      <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
         <div>
           <div class="text-xs font-bold text-slate-400">전체 출석 인원</div>
           <div class="text-2xl font-black text-indigo-600 mt-0.5">
@@ -81,7 +81,7 @@
       </div>
 
       <!-- Part 1 Attendance Card -->
-      <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+      <div data-dept="part1" class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
         <div>
           <div class="text-xs font-bold text-slate-400">1부 출석 인원</div>
           <div class="text-2xl font-black text-blue-600 mt-0.5">
@@ -97,23 +97,23 @@
       </div>
 
       <!-- Part 2 Attendance Card -->
-      <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+      <div data-dept="part2" class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
         <div>
           <div class="text-xs font-bold text-slate-400">2부 출석 인원</div>
-          <div class="text-2xl font-black text-purple-600 mt-0.5">
+          <div class="text-2xl font-black text-emerald-600 mt-0.5">
             {{ part2Attended }}<span class="text-xs font-bold text-slate-500"> / {{ part2Total }}명</span>
           </div>
           <div class="text-[11px] font-medium text-slate-400 mt-1">
             출석률 <strong class="text-slate-800">{{ part2Rate }}%</strong> ({{ church.part2Groups.length }}개 목장)
           </div>
         </div>
-        <div class="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold flex-shrink-0">
+        <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold flex-shrink-0">
           <Church class="w-5 h-5" />
         </div>
       </div>
 
       <!-- Part 1 & 2 Submission Status Card (Separated by Department) -->
-      <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between col-span-2 sm:col-span-1 lg:col-span-1">
+      <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
         <div>
           <div class="text-xs font-bold text-slate-400">전체 제출 현황</div>
           <div class="text-2xl font-black text-emerald-600 mt-0.5">
@@ -132,7 +132,7 @@
     <!-- Department-Specific Submission Status Cards (Requested: 각 부서별로 나오도록) -->
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <!-- 1부 제출 현황 Card -->
-      <div class="bg-gradient-to-r from-blue-50/70 via-white to-white p-4 sm:p-5 rounded-2xl border border-blue-200/80 shadow-xs flex items-center justify-between">
+      <div data-dept="part1" class="p-4 sm:p-5 rounded-2xl border border-blue-200/80 shadow-xs flex items-center justify-between">
         <div class="space-y-1">
           <div class="flex items-center gap-2">
             <span class="px-2 py-0.5 text-[10px] font-black rounded-md bg-blue-600 text-white">
@@ -154,23 +154,23 @@
       </div>
 
       <!-- 2부 제출 현황 Card -->
-      <div class="bg-gradient-to-r from-blue-50/70 via-white to-white p-4 sm:p-5 rounded-2xl border border-blue-200/80 shadow-xs flex items-center justify-between">
+      <div data-dept="part2" class="p-4 sm:p-5 rounded-2xl border border-emerald-200/80 shadow-xs flex items-center justify-between">
         <div class="space-y-1">
           <div class="flex items-center gap-2">
-            <span class="px-2 py-0.5 text-[10px] font-black rounded-md bg-blue-600 text-white">
+            <span class="px-2 py-0.5 text-[10px] font-black rounded-md bg-emerald-600 text-white">
               소년부 2부
             </span>
             <span class="text-xs font-black text-slate-700">출석부 제출 현황</span>
           </div>
-          <div class="text-2xl sm:text-3xl font-black text-purple-700">
+          <div class="text-2xl sm:text-3xl font-black text-emerald-700">
             {{ part2SubmittedCount }}<span class="text-sm font-bold text-slate-400"> / {{ church.part2Groups.length }}개 목장 제출됨</span>
           </div>
           <div class="text-xs text-slate-500">
-            2부 제출률 <strong class="text-purple-700 font-bold">{{ part2SubmissionRate }}%</strong>
+            2부 제출률 <strong class="text-emerald-700 font-bold">{{ part2SubmissionRate }}%</strong>
             <span class="text-slate-400 ml-1">({{ church.part2Groups.length - part2SubmittedCount }}개 목장 미제출)</span>
           </div>
         </div>
-        <div class="w-12 h-12 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center font-black flex-shrink-0">
+        <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center font-black flex-shrink-0">
           <CheckCircle2 class="w-6 h-6" />
         </div>
       </div>
@@ -225,7 +225,7 @@
           </thead>
           <tbody class="divide-y divide-slate-100 text-xs text-slate-700">
             <tr
-              v-for="g in tableGroups"
+              v-for="g in tableGroups" :data-dept="g.departmentId"
               :key="g.id"
               class="hover:bg-slate-50/70 transition"
             >
@@ -234,7 +234,7 @@
                 <div class="font-bold text-sm text-slate-900 flex items-center gap-1.5">
                   <span
                     class="text-[10px] font-bold px-1.5 py-0.5 rounded"
-                    :class="g.departmentId === 'part1' ? 'bg-blue-50 text-blue-700' : 'bg-blue-50 text-blue-700'"
+                    :class="g.departmentId === 'part1' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'"
                   >
                     {{ g.departmentName }}
                   </span>

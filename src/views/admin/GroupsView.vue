@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-5 sm:space-y-6">
     <!-- Header Action Bar -->
-    <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
       <div>
         <h3 class="font-extrabold text-base text-slate-900 flex items-center gap-2">
           <span>소년부 목장(반) 관리</span>
@@ -12,7 +12,8 @@
         <p class="text-xs text-slate-400 mt-0.5">1부와 2부의 목장을 관리하고 새로운 목장을 추가하거나 삭제할 수 있습니다.</p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <GroupRosterSetup />
         <button 
           @click="openAddModal" 
           class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-xs font-bold rounded-xl shadow-md shadow-blue-100 transition flex items-center gap-1.5 cursor-pointer"
@@ -28,7 +29,7 @@
       <button 
         @click="activeDept = 'part1'"
         class="px-4 py-2 text-xs font-extrabold rounded-xl transition flex items-center gap-2 cursor-pointer"
-        :class="activeDept === 'part1' ? 'bg-blue-600 text-white shadow-sm' : 'bg-white text-slate-600 hover:bg-slate-100'"
+        :class="activeDept === 'part1' ? 'bg-blue-600 text-white shadow-sm' : 'bg-blue-50 text-blue-800 hover:bg-blue-100'"
       >
         <span>1부 목장</span>
         <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeDept === 'part1' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-600'">
@@ -39,10 +40,10 @@
       <button 
         @click="activeDept = 'part2'"
         class="px-4 py-2 text-xs font-extrabold rounded-xl transition flex items-center gap-2 cursor-pointer"
-        :class="activeDept === 'part2' ? 'bg-blue-600 text-white shadow-sm' : 'bg-white text-slate-600 hover:bg-slate-100'"
+        :class="activeDept === 'part2' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'"
       >
         <span>2부 목장</span>
-        <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeDept === 'part2' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-600'">
+        <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeDept === 'part2' ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-600'">
           {{ church.part2Groups.length }}
         </span>
       </button>
@@ -51,7 +52,7 @@
     <!-- Groups Grid -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
       <div 
-        v-for="group in filteredGroups" 
+        v-for="group in filteredGroups" :data-dept="group.departmentId"
         :key="group.id"
         class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm hover:border-slate-300 transition flex flex-col justify-between"
       >
@@ -60,7 +61,7 @@
             <div class="flex items-center gap-2.5">
               <div 
                 class="w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-sm"
-                :class="group.departmentId === 'part1' ? 'bg-blue-50 text-blue-600' : 'bg-blue-50 text-blue-600'"
+                :class="group.departmentId === 'part1' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'"
               >
                 {{ group.order || '•' }}
               </div>
@@ -101,7 +102,7 @@
               <span class="font-bold text-indigo-600">{{ getStudentsCount(group.id) }}명</span>
             </div>
           </div>
-          <button @click="openStudents(group)" :aria-label="group.departmentName + ' ' + group.name + ' 학생 관리'" class="mt-4 w-full px-4 py-2.5 rounded-xl bg-blue-50 text-blue-700 font-bold text-sm hover:bg-blue-100">학생 관리</button>
+          <button @click="openStudents(group)" :aria-label="group.departmentName + ' ' + group.name + ' 학생 관리'" class="mt-4 w-full px-4 py-2.5 rounded-xl font-bold text-sm" :class="group.departmentId === 'part2' ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-blue-100 text-blue-800 hover:bg-blue-200'">학생 관리</button>
         </div>
       </div>
     </div>
@@ -110,8 +111,9 @@
 
     <Modal v-model="showDeleteModal" title="목장 삭제 확인">
       <form id="confirm-group-removal" class="space-y-3 text-sm" @submit.prevent="deleteSelectedGroup">
-        <p>{{ deleteRequest?.year }}년 {{ deleteRequest?.name }}을(를) 삭제합니다.</p>
-        <p v-if="deleteRequest?.studentCount" class="font-bold text-rose-700">이 목장에 등록된 학생이 {{ deleteRequest.studentCount }}명 있습니다.</p>
+        <p>삭제할 목장 · {{ deleteRequest?.year }}년 {{ deleteRequest?.name }}</p>
+        <p class="font-bold text-rose-700">학생 자료 {{ deleteRequest?.studentCount }}건(새친구와 비활성 학생 포함), 출석 기록, 달란트, 제출 내용이 모두 삭제됩니다. 되돌릴 수 없습니다.</p>
+        <p>담당 선생님 계정과 다른 목장 자료는 유지됩니다.</p>
         <label class="block font-bold">
           관리자 비밀번호
           <input v-model="deletePassword" type="password" autocomplete="current-password" required :disabled="deleting"
@@ -215,6 +217,7 @@ import { authErrorMessage } from '../../stores/authStore';
 import { formatTeacherName } from '../../api/storage';
 import Modal from '../../components/Modal.vue';
 import GroupStudentsManager from '../../components/GroupStudentsManager.vue';
+import GroupRosterSetup from '../../components/GroupRosterSetup.vue';
 import { Plus, Edit2, Trash2 } from 'lucide-vue-next';
 
 const church = useChurchStore();
@@ -322,7 +325,8 @@ const confirmDeleteGroup = group => {
   closeDeleteModal();
   deleteRequest.value = {
     id: group.id, year: church.currentYear,
-    name: `${group.departmentName} ${group.name}`, studentCount: getStudentsCount(group.id),
+    name: `${group.departmentName} ${group.name}`,
+    studentCount: church.students.filter(s => s.groupId === group.id && s.year === church.currentYear).length,
   };
 };
 

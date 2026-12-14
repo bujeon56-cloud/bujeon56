@@ -17,34 +17,34 @@
     <template v-else>
       <table class="report-table w-full table-fixed text-center text-sm" aria-label="1부와 2부 목장별 출석 통계">
         <thead><tr>
-          <template v-for="part in departments" :key="part">
-            <th scope="col">{{ part }}</th><th scope="col">남</th><th scope="col">여</th><th scope="col">합</th>
+          <template v-for="(part, i) in departments" :key="part">
+            <th :data-dept="'part' + (i + 1)" scope="col">{{ part }}</th><th :data-dept="'part' + (i + 1)" scope="col">남</th><th :data-dept="'part' + (i + 1)" scope="col">여</th><th :data-dept="'part' + (i + 1)" scope="col">합</th>
           </template>
         </tr></thead>
         <tbody>
           <tr v-for="(pair, index) in rowPairs" :key="index">
             <template v-for="(row, part) in pair" :key="part">
-              <th scope="row">{{ row?.label }}</th>
-              <td>{{ row?.hasMale ? row.male : '' }}</td><td>{{ row?.hasFemale ? row.female : '' }}</td>
-              <td class="font-bold">{{ row?.total }}</td>
+              <th :data-dept="'part' + (part + 1)" scope="row">{{ row?.label }}</th>
+              <td :data-dept="'part' + (part + 1)">{{ row?.hasMale ? row.male : '' }}</td><td :data-dept="'part' + (part + 1)">{{ row?.hasFemale ? row.female : '' }}</td>
+              <td :data-dept="'part' + (part + 1)" class="font-bold">{{ row?.total }}</td>
             </template>
           </tr>
         </tbody>
         <tfoot><tr>
           <template v-for="(part, index) in parts" :key="index">
-            <th scope="row">총계</th><td>{{ part.totals.male }}</td><td>{{ part.totals.female }}</td><td>{{ part.totals.total }}</td>
+            <th :data-dept="'part' + (index + 1)" scope="row">총계</th><td :data-dept="'part' + (index + 1)">{{ part.totals.male }}</td><td :data-dept="'part' + (index + 1)">{{ part.totals.female }}</td><td :data-dept="'part' + (index + 1)">{{ part.totals.total }}</td>
           </template>
         </tr></tfoot>
       </table>
 
       <div class="report-summary mt-3 grid items-start gap-3">
         <table class="report-table w-full table-fixed text-sm" aria-label="등반 및 새친구 기록">
-          <thead><tr><th v-for="part in departments" :key="part" scope="colgroup" colspan="2">{{ part }}</th></tr></thead>
+          <thead><tr><th v-for="(part, i) in departments" :key="part" :data-dept="'part' + (i + 1)" scope="colgroup" colspan="2">{{ part }}</th></tr></thead>
           <tbody>
             <tr v-for="(field, row) in noteLabels" :key="field">
               <template v-for="(part, column) in departments" :key="part">
-                <th scope="row" class="text-center"><span class="sr-only">{{ part }} </span>{{ field }}</th>
-                <td>
+                <th :data-dept="'part' + (column + 1)" scope="row" class="text-center"><span class="sr-only">{{ part }} </span>{{ field }}</th>
+                <td :data-dept="'part' + (column + 1)">
                   <p v-if="milestoneNames[column][row]" class="mb-1 break-words font-medium">{{ milestoneNames[column][row] }}</p>
                   <textarea :aria-label="`${part} ${field}`" :value="notes[row * 2 + column]" rows="1"
                     class="screen-only block w-full resize-y rounded border border-slate-200 px-1.5 py-1 text-sm"
