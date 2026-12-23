@@ -1,0 +1,31 @@
+name: Sunday attendance reminders
+on:
+  schedule:
+    - cron: '0 2 * * 0' # Sunday 11:00 KST
+    - cron: '0 4 * * 0' # Sunday 13:00 KST
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    if: vars.REMINDERS_ENABLED == 'true' && github.event.repository.private == false && github.repository == 'bujeon56-cloud/bujeon56'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --omit=dev --ignore-scripts && npm ci --prefix functions --omit=dev --ignore-scripts
+      - run: node functions/send-reminders.js
+        env:
+          REMINDER_SCHEDULE: ${{ github.event.schedule }}
+          FIREBASE_WEB_API_KEY: ${{ vars.FIREBASE_WEB_API_KEY }}
+          PUSH_VAPID_SUBJECT: ${{ vars.PUSH_VAPID_SUBJECT }}
+          PUSH_VAPID_PUBLIC_KEY: ${{ vars.PUSH_VAPID_PUBLIC_KEY }}
+          PUSH_VAPID_PRIVATE_KEY: ${{ secrets.PUSH_VAPID_PRIVATE_KEY }}
+          REMINDER_EMAIL: ${{ secrets.REMINDER_EMAIL }}
+          REMINDER_PASSWORD: ${{ secrets.REMINDER_PASSWORD }}

@@ -1,6 +1,31 @@
 <template>
   <div class="space-y-6">
     <h2 class="text-xl font-black text-slate-900">설정</h2>
+    <VCard color="surface" variant="flat" rounded="xl" border>
+      <div class="p-5">
+        <h3 class="flex items-center gap-2 text-base font-extrabold text-slate-900">
+          <BookOpen class="h-5 w-5 text-blue-700" aria-hidden="true" />
+          로그인 시 매뉴얼 팝업
+        </h3>
+        <p class="mt-1 text-xs text-slate-500">로그인할 때 매뉴얼을 자동으로 띄울지 설정합니다. 꺼도 상단 매뉴얼 버튼은 항상 사용할 수 있습니다.</p>
+      </div>
+      <div v-for="option in manualOptions" :key="option.role" class="flex items-center justify-between gap-3 border-t border-slate-200 px-5 py-2">
+        <span class="text-sm font-bold text-slate-900">{{ option.label }}</span>
+        <button type="button" role="switch" :aria-label="option.label"
+          :aria-checked="church.manualVisibility[option.role]" :disabled="!!savingManual"
+          class="flex min-h-11 items-center gap-2 rounded-lg text-xs font-bold text-slate-600 focus-visible:outline-blue-600 disabled:opacity-60"
+          @click="toggleManual(option)">
+          {{ savingManual === option.role ? '저장 중…' : church.manualVisibility[option.role] ? '표시' : '숨김' }}
+          <svg aria-hidden="true" width="44" height="24" viewBox="0 0 44 24" class="shrink-0">
+            <rect width="44" height="24" rx="12" class="transition-colors"
+              :fill="church.manualVisibility[option.role] ? '#2563eb' : '#64748b'" />
+            <circle :cx="church.manualVisibility[option.role] ? 32 : 12" cy="12" r="9" fill="#fff"
+              class="motion-safe:transition-[cx] motion-safe:duration-150" />
+          </svg>
+        </button>
+      </div>
+      <p v-if="manualError" role="alert" class="px-5 pb-4 text-sm text-rose-700">{{ manualError }}</p>
+    </VCard>
     <!-- Section 1: Dynamic Check Items & Talent Points Configuration -->
     <VCard color="surface" variant="flat" rounded="xl" border>
       <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 p-5 sm:items-center">
@@ -348,9 +373,27 @@ import { authErrorMessage } from '../../stores/authStore';
 import { checkItemMaxDays, orderCheckItems, WEEK_DAYS } from '../../utils/attendanceChecks.js';
 import { isPastYear } from '../../utils/sundays.js';
 import Modal from '../../components/Modal.vue';
-import { GripVertical, Sliders, Calendar, CheckSquare, Coins, Plus, Edit2, Trash2 } from 'lucide-vue-next';
+import { BookOpen, GripVertical, Sliders, Calendar, CheckSquare, Coins, Plus, Edit2, Trash2 } from 'lucide-vue-next';
 
 const church = useChurchStore();
+const manualOptions = [
+  {role:'admin', field:'showAdminManual', label:'관리자 로그인 팝업'},
+  {role:'teacher', field:'showTeacherManual', label:'전체 반 선생님 로그인 팝업'}
+];
+const savingManual = ref('');
+const manualError = ref('');
+async function toggleManual({role, field}) {
+  if (savingManual.value) return;
+  savingManual.value = role;
+  manualError.value = '';
+  try {
+    await church.updateCheckItem('attendance', { [field]: !church.manualVisibility[role] });
+  } catch (error) {
+    manualError.value = '매뉴얼 설정을 저장하지 못했습니다. ' + authErrorMessage(error);
+  } finally {
+    savingManual.value = '';
+  }
+}
 
 const draftOrder = ref(null);
 const showOrderModal = ref(false);

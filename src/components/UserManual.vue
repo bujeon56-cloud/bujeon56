@@ -24,6 +24,7 @@ import { VBtn } from 'vuetify/components/VBtn';
 import { useAuthStore } from '../stores/authStore';
 import Modal from './Modal.vue';
 
+const props = defineProps({ showOnLogin: Boolean });
 const auth = useAuthStore();
 const accountId = computed(() => auth.user?.id);
 const roleLabel = computed(() => auth.isAdmin ? '관리자' : '반 계정');
@@ -39,14 +40,18 @@ const visible = computed({
 const storageKey = id => `bujeon:manual-hidden:${id}`;
 
 watch(accountId, id => {
-  opening.value = id ? 'login' : null;
-  if (!id) return;
+  if (!id || !props.showOnLogin) { opening.value = null; return; }
+  opening.value = 'login';
   try {
     if (localStorage.getItem(storageKey(id)) === 'permanent') opening.value = null;
   } catch {
     // The manual remains available when browser storage is blocked.
   }
 }, { immediate: true });
+
+watch(() => props.showOnLogin, enabled => {
+  if (!enabled && opening.value === 'login') opening.value = null;
+});
 
 function hidePermanently() {
   const id = accountId.value;

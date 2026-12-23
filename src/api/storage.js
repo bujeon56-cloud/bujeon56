@@ -6,6 +6,7 @@ import {
   collection,
   doc,
   setDoc,
+  writeBatch,
   getDoc,
   getDocs,
   getDocsFromServer,
@@ -19,6 +20,14 @@ import {
 } from './firebase';
 
 const LOCAL_STORAGE_PREFIX = 'bujeon_db_';
+
+// Let Firestore check reminder eligibility without giving the sender access to student records.
+function attendanceSummary(records, updatedAt) {
+  return {
+    presenceUpdatedAt: updatedAt,
+    presence: Object.fromEntries(Object.entries(records).map(([id, checks]) => [id, !!checks?.attendance]))
+  };
+}
 
 // Teacher & Pastor Name Formatter (Pastor is '목사님', others are always '... 선생님')
 export function formatTeacherName(name, position = '', role = '') {
@@ -368,6 +377,21 @@ export const DBService = {
     return null;
   },
 
+  async createNewcomers(students) {
+    if (this.isUsingCloud()) {
+      const batch = writeBatch(db);
+      for (const student of students) {
+        batch.set(doc(db, 'students', student.id), student);
+      }
+      await batch.commit();
+      return;
+    }
+    const current = getLocalCollection('students');
+    setLocalCollection('students', Array.isArray(current)
+      ? [...current, ...students]
+      : { ...current, ...Object.fromEntries(students.map(student => [student.id, student])) });
+  },
+
   async set(colName, id, data) {
     const payload = { ...(colName === 'students' ? normalizeStudentFields(data) : data), updatedAt: new Date().toISOString() };
     if (!payload.createdAt) {
@@ -452,7 +476,8 @@ export const DBService = {
     const updatedAt = new Date().toISOString();
     const patch = { ...checkValues, updatedAt };
     const ref = doc(db, 'attendances', `${year}_${date}_${groupId}`);
-    await setDoc(ref, { year, date, groupId, records: { [studentId]: patch }, updatedAt }, { merge: true });
+    const summary = 'attendance' in patch ? attendanceSummary({[studentId]:patch},updatedAt) : {presenceUpdatedAt:updatedAt};
+    await setDoc(ref, { year, date, groupId, records: { [studentId]: patch }, updatedAt, ...summary }, { merge: true });
     return patch;
   },
 
@@ -467,7 +492,7 @@ export const DBService = {
           const snap = await transaction.get(docRef);
           const records = snap.exists() ? snap.data().records || {} : {};
           records[studentId] = { ...records[studentId], ...checkValues, updatedAt: timestamp };
-          transaction.set(docRef, { year, date, groupId, records, updatedAt: timestamp }, { merge: true });
+          transaction.set(docRef, { year, date, groupId, records, updatedAt: timestamp, ...attendanceSummary(records,timestamp) }, { merge: true });
           return records;
         });
       } catch (err) {
@@ -525,7 +550,7 @@ export const DBService = {
         }
         records[studentId] = { ...records[studentId], ...checks, updatedAt: timestamp };
       }
-      if (Object.keys(changes).length) transaction.set(attendanceRef, {year, date, groupId, records, updatedAt:timestamp}, {merge:true});
+      if (Object.keys(changes).length) transaction.set(attendanceRef, {year, date, groupId, records, updatedAt:timestamp, ...attendanceSummary(records,timestamp)}, {merge:true});
       if (submission) transaction.set(submissionRef, {notes, updatedAt:timestamp}, {merge:true});
       const notesChanged = !!submission && (submission.data().notes || '') !== notes;
       if (actorId && (edits.length || notesChanged)) {
@@ -548,7 +573,7 @@ export const DBService = {
         const snap = await transaction.get(ref);
         const previous = snap.exists() ? snap.data() : {};
         const records = clearedAttendance(previous.records, students, checkItems, timestamp);
-        transaction.set(ref, {...previous, year, date, groupId, records, updatedAt:timestamp});
+        transaction.set(ref, {...previous, year, date, groupId, records, updatedAt:timestamp, ...attendanceSummary(records,timestamp)});
         return records;
       });
     }

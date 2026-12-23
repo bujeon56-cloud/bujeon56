@@ -28,7 +28,7 @@ async function toggle() {
     if (subscribed.value) await disablePush();
     else await enablePush();
     subscribed.value = !subscribed.value;
-    if (subscribed.value) alert('이 기기에 출석부 알림을 등록했습니다.');
+    if (subscribed.value) alert('매주 일요일 1부는 오전 11시, 2부는 오후 1시에 미제출이고 출석이 0명인 경우에만 알려드립니다. 로그아웃하면 이 기기의 알림이 해제됩니다.');
   } catch (error) {
     alert(error.code ? '알림을 설정하지 못했습니다. 발송 서버와 브라우저 권한을 확인해 주세요.' : error.message);
   } finally {

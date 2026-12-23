@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
 import { before, after, beforeEach, test } from 'node:test';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where } from 'firebase/firestore';
@@ -144,4 +145,55 @@ test('deleting another administrator revokes access even with an existing authen
  await assertSucceeds(deleteDoc(doc(db,'users','second-admin')));
  await assertFails(getDocs(collection(second,'students')));
  await assertFails(setDoc(doc(second,'users','second-admin'),{role:'admin'}));
+});
+
+test('only administrators can change manual visibility and the two settings merge independently',async()=>{
+ const ref=uid=>doc(env.authenticatedContext(uid).firestore(),'checkItems','attendance');
+ await assertSucceeds(setDoc(ref('admin'),{points:2,showAdminManual:false}));
+ await assertSucceeds(setDoc(ref('admin'),{showTeacherManual:false},{merge:true}));
+ await assertFails(updateDoc(ref('teacher'),{showTeacherManual:true}));
+ await assertSucceeds(updateDoc(ref('admin'),{showAdminManual:true}));
+ assert.deepEqual((await getDoc(ref('teacher'))).data(),{points:2,showAdminManual:true,showTeacherManual:false});
+});
+
+test('Sunday reminders require an assigned teacher, active year and missing submission', async()=>{
+ const sender=env.authenticatedContext('sender').firestore();
+ const teacher=env.authenticatedContext('teacher').firestore();
+ const other=env.authenticatedContext('other').firestore();
+ const device='a'.repeat(64);
+ const data={uid:'teacher',endpoint:'https://fcm.googleapis.com/test',keys:{auth:'a'.repeat(22),p256dh:'b'.repeat(87)}};
+ const subscription=db=>doc(db,'reminderDevices',device);
+ const claim=(db,date='2026-10-25')=>setDoc(doc(db,'reminderClaims', '2026_'+date+'_'+groupA+'_'+device),{year:'2026',date,groupId:groupA,device});
+ await env.withSecurityRulesDisabled(async context=>{
+   const db=context.firestore();
+   await setDoc(doc(db,'reminderSenders','sender'),{});
+   await setDoc(doc(db,'years','2026'),{isCurrent:true});
+ });
+ await assertFails(setDoc(doc(teacher,'reminderSenders','teacher'),{}));
+ await assertFails(setDoc(subscription(other),data));
+ await assertSucceeds(setDoc(subscription(teacher),data));
+ await assertFails(setDoc(subscription(other),{...data,uid:'other'}));
+ await assertFails(getDoc(subscription(other)));
+ await assertFails(getDocs(collection(sender,'students')));
+ await assertFails(getDoc(doc(sender,'attendances',recordA)));
+ await assertFails(getDoc(doc(sender,'submissions',recordA)));
+ await assertSucceeds(getDocs(collection(sender,'reminderDevices')));
+ await assertFails(claim(teacher));
+ await assertSucceeds(claim(sender));
+ await assertFails(claim(sender));
+ await assertSucceeds(setDoc(doc(teacher,'submissions','2026_2026-11-01_'+groupA),{year:'2026',date:'2026-11-01',groupId:groupA,teacherId:'teacher',submitted:true}));
+ await assertFails(claim(sender,'2026-11-01'));
+ const record=doc(teacher,'attendances','2026_2026-11-15_'+groupA);
+ const base={year:'2026',date:'2026-11-15',groupId:groupA,updatedAt:'today'};
+ await assertSucceeds(setDoc(record,{...base,records:{a:{attendance:true}}}));
+ await assertFails(claim(sender,'2026-11-15'));
+ await assertSucceeds(updateDoc(record,{presenceUpdatedAt:'today',presence:{a:true,b:false}}));
+ await assertFails(claim(sender,'2026-11-15'));
+ await assertSucceeds(updateDoc(record,{records:{a:{attendance:false}},presence:{a:false},newcomerPresence:{c:true}}));
+ await assertFails(claim(sender,'2026-11-15'));
+ await assertSucceeds(updateDoc(record,{newcomerPresence:{c:false}}));
+ await assertSucceeds(claim(sender,'2026-11-15'));
+ await assertSucceeds(updateDoc(doc(env.authenticatedContext('admin').firestore(),'years','2026'),{isCurrent:false}));
+ await assertFails(claim(sender,'2026-11-08'));
+ await assertSucceeds(deleteDoc(subscription(teacher)));
 });

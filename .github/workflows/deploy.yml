@@ -50,6 +50,7 @@ jobs:
         run: npm run build
         env:
           GITHUB_ACTIONS: true
+          VITE_PUSH_VAPID_PUBLIC_KEY: ${{ vars.PUSH_VAPID_PUBLIC_KEY }}
 
       - name: Copy index.html to 404.html for SPA routing
         run: cp dist/index.html dist/404.html

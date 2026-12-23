@@ -149,6 +149,7 @@ test('cloud reset commits the whole target group once and leaves other groups un
  const {DBService}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
  const records=await DBService.resetGroupAttendance('2026','2026-10-25','g1',[{id:'s'}],[{id:'attendance'},{id:'prayer'}]);
  assert.equal(writes,1);assert.equal(records.s.prayer,false);assert.equal(docs.other.records.s.attendance,true);
+ assert.deepEqual(docs[key].presence,{s:false});
  await DBService.set('students','s',{phone:'010-1234-5678',parentPhone:'010 1111 2222'});
  assert.equal(saved.phone,'01012345678');assert.equal(saved.parentPhone,'01011112222');
  // Administrator edits merge only changed checks, preserving concurrent changes and closed submissions.
@@ -164,6 +165,7 @@ test('cloud reset commits the whole target group once and leaves other groups un
  };
  const edited=await DBService.saveAdminAttendance('2026','2026-10-25','g1',{s:{attendance:true,qt:5}},'수정 메모','admin');
  assert.equal(edited.s.qt,5);
+ assert.deepEqual(docs[key].presence,{s:true,other:true});
  assert.equal(edited.s.attendance,true);assert.equal(edited.s.prayer,true);assert.equal(edited.s.custom,true);assert.equal(edited.s.notes,'학생 메모');assert.equal(edited.other.attendance,true);
  assert.equal(docs[submissionKey].submitted,true);assert.equal(docs[submissionKey].submittedAt,'original');assert.equal(docs[submissionKey].teacherId,'teacher');assert.equal(docs[submissionKey].notes,'수정 메모');
  await assert.rejects(DBService.saveAdminAttendance('2026','2026-10-25','g1',{s:{qt:8}}),/체크 값을 확인/);
@@ -178,6 +180,9 @@ test('cloud reset commits the whole target group once and leaves other groups un
  assert.equal(teacherEdit.s.qt,2);assert.equal(teacherEdit.s.prayer,true);
  const patch = await DBService.saveStudentCheckPatch('2026', '2026-10-25', 'g1', 's', { qt: 4 });
  assert.deepEqual(saved.records, { s: { qt: 4, updatedAt: patch.updatedAt } });
+ assert.equal(saved.presence,undefined);
+ await DBService.saveStudentCheckPatch('2026','2026-10-25','g1','s',{attendance:true});
+ assert.deepEqual(saved.presence,{s:true});
  delete docs[submissionKey];
  await assert.rejects(DBService.saveAdminAttendance('2026','2026-10-25','g1',{s:{attendance:false}},'충돌'),/제출 상태가 변경/);
  assert.equal(docs[key].records.s.attendance,true);

@@ -24,6 +24,13 @@ export const useChurchStore = defineStore('church', {
   }),
 
   getters: {
+    manualVisibility: state => {
+      const settings = state.checkItems.find(item => item.id === 'attendance');
+      return {
+        admin: settings?.showAdminManual !== false,
+        teacher: settings?.showTeacherManual !== false
+      };
+    },
     currentTeachers: state => teachersForYear(state.teachers, state.groups, state.currentYear, { useAssignmentName: true }),
     // Current year's groups
     currentGroups: (state) => {
@@ -330,7 +337,7 @@ export const useChurchStore = defineStore('church', {
         isDefault: false
       };
       await DBService.set('checkItems', id, item);
-      this.checkItems.push(item);
+      if (!this.checkItems.some(existing => existing.id === id)) this.checkItems.push(item);
       return item;
     },
 
@@ -463,6 +470,8 @@ export const useChurchStore = defineStore('church', {
           if (submission.exists()) throw new Error('제출된 출석부는 관리자만 수정할 수 있습니다.');
         }
         transaction.update(studentRef, { newcomerWeeks: nextWeeks });
+        transaction.set(doc(db,'attendances',year+'_'+date+'_'+groupId),
+          {year,date,groupId,newcomerPresence:{[studentId]:attended}}, {merge:true});
         return nextWeeks;
       });
       const student = this.students.find(student => student.id === studentId);
@@ -490,6 +499,10 @@ export const useChurchStore = defineStore('church', {
         if (!account.isAdmin) {
           const submission = await transaction.get(doc(db, 'submissions', `${year}_${date}_${groupId}`));
           if (submission.exists()) throw new Error('제출된 출석부는 관리자만 수정할 수 있습니다.');
+        }
+        if (student.newcomerWeeks?.includes(date)) {
+          transaction.set(doc(db,'attendances',year+'_'+date+'_'+groupId),
+            {year,date,groupId,newcomerPresence:{[studentId]:false}}, {merge:true});
         }
         transaction.delete(studentRef);
       });
@@ -526,6 +539,21 @@ export const useChurchStore = defineStore('church', {
         for (const student of students) transaction.set(doc(db, 'students', student.id), student);
       });
       this.students.push(...students);
+    },
+
+    async addNewcomers(groupId, date, drafts) {
+      const group = this.currentGroups.find(g => g.id === groupId);
+      const year = this.currentYear;
+      if (!group || !date.startsWith(year + '-')) throw new Error('선택한 연도와 목장을 확인해주세요.');
+      const timestamp = new Date().toISOString();
+      const students = drafts.map(({ name, gender, grade }) => ({
+        ...normalizeStudentFields({ name: name.trim(), gender, grade }),
+        id: 's_' + crypto.randomUUID(),
+        groupId, departmentId: group.departmentId, year, active: true,
+        newcomerSince: date, newcomerWeeks: [], createdAt: timestamp, updatedAt: timestamp
+      }));
+      await DBService.createNewcomers(students);
+      if (this.currentYear === year) this.students.push(...students);
     },
 
     async addStudent(studentData) {

@@ -457,7 +457,6 @@ import { useAuthStore } from '../../stores/authStore';
 import { useChurchStore } from '../../stores/churchStore';
 import { useAttendanceStore } from '../../stores/attendanceStore';
 import AbsenceReason from '../../components/AbsenceReason.vue';
-import { DBService } from '../../api/storage';
 import confetti from 'canvas-confetti';
 import { VBtn } from 'vuetify/components/VBtn';
 import { VCard } from 'vuetify/components/VCard';
@@ -538,7 +537,6 @@ watch(() => attendanceStore.submission, submission => {
   submissionNotes.value = submission?.notes || '';
 }, { immediate: true });
 
-let stopWatchingCheckItems;
 onMounted(() => {
   window.addEventListener('online', updateOnline);
   window.addEventListener('offline', updateOnline);
@@ -548,13 +546,8 @@ onMounted(() => {
   } else {
     loadData();
   }
-  stopWatchingCheckItems = DBService.watchCheckItems(
-    items => { church.checkItems = items; },
-    error => console.warn('Could not refresh attendance check items:', error)
-  );
 });
 onUnmounted(() => {
-  stopWatchingCheckItems?.();
   window.removeEventListener('online', updateOnline);
   window.removeEventListener('offline', updateOnline);
 });

@@ -333,14 +333,14 @@
     </div>
 
     <!-- Admin Inspect Attendance Modal -->
-    <Modal v-model="showInspectModal" :title="inspectingGroup ? `${inspectingGroup.departmentName} ${inspectingGroup.name} 출석부 상세` : ''">
+    <Modal v-model="showInspectModal" :max-width="1040" :title="inspectingGroup ? `${inspectingGroup.departmentName} ${inspectingGroup.name} 출석부 상세` : ''">
       <div v-if="inspectingGroup" class="space-y-4">
         <div class="flex items-center justify-between text-xs pb-2 border-b border-slate-100">
           <div>담당: <strong class="text-slate-800">{{ getFormattedTeacherName(inspectingGroup.teacherName) }}</strong></div>
           <div>기준 일자: <strong class="text-indigo-600">{{ attendanceStore.selectedDate }}</strong></div>
         </div>
 
-        <!-- Student Attendance Detail Table -->
+        <!-- Student attendance -->
         <p class="text-xs text-indigo-700">관리자는 마감된 출석부도 수정할 수 있습니다. 저장해도 제출·마감 상태는 유지됩니다.</p>
         <p v-if="inspectLoading" role="status" class="text-sm">출석부를 불러오는 중…</p>
         <p v-if="inspectError" role="alert" class="text-sm text-rose-700">{{ inspectError }}</p>
@@ -364,43 +364,42 @@
             </li>
           </ol>
         </details>
-        <NewcomerAttendance v-if="inspectContext" :key="inspectContext.groupId + inspectContext.date"
-          :group-id="inspectContext.groupId" :date="inspectContext.date" :disabled="inspectLoading || inspectSaving || !auth.isAdmin" />
-        <div class="max-h-80 overflow-auto">
-          <table class="w-full text-xs">
-            <thead>
-              <tr class="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
-                <th class="py-2 px-3 text-left">이름</th>
-                <th v-for="item in church.activeCheckItems" :key="item.id" class="py-2 px-2 text-center">
-                  {{ item.label }}
-                </th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              <tr v-for="s in inspectingStudents" :key="s.id">
-                <td class="py-2.5 px-3 font-bold text-slate-800">
-                  {{ s.name }}
-                  <p v-if="!studentAttended(s, attendanceStore.selectedDate, inspectingRecords) && inspectingRecords[s.id]?.absenceReason"
-                     class="mt-1 min-w-36 max-w-64 whitespace-normal break-all text-xs font-medium text-amber-800">
-                    결석 사유 · {{ inspectingRecords[s.id].absenceReason }}
-                  </p>
-                </td>
-                <td v-for="item in church.activeCheckItems" :key="item.id" class="py-2.5 px-2 text-center">
-                  <AttendanceDaySelect
-                    v-if="checkItemMaxDays(item)"
-                    class="min-w-[13rem]"
-                    :value="inspectingRecords[s.id]?.[item.id]"
-                    :max-days="checkItemMaxDays(item)"
-                    :label="s.name + ' ' + item.label"
-                    :disabled="inspectLoading || inspectSaving || !inspectContext || !auth.isAdmin"
-                    @change="setInspectCheck(s.id, item.id, $event)"
-                  />
-                  <input v-else type="checkbox" :checked="item.id === 'attendance' ? studentAttended(s, attendanceStore.selectedDate, inspectingRecords) : !!inspectingRecords[s.id]?.[item.id]" @change="setInspectCheck(s.id, item.id, $event.target.checked)" :disabled="inspectLoading || inspectSaving || !inspectContext || !auth.isAdmin" :aria-label="s.name + ' ' + item.label" class="w-5 h-5 accent-indigo-600 disabled:opacity-40" />
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <div v-if="inspectContext && !inspectLoading" class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <article v-for="s in inspectingStudents" :key="s.id"
+            class="min-w-0 space-y-3 rounded-xl border-2 bg-white p-3"
+            :class="inspectChanges[s.id] ? 'border-blue-500' : 'border-slate-200'">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="break-all text-base font-bold text-slate-900">{{ s.name }}</h3>
+              <span v-if="inspectChanges[s.id]" class="text-xs font-bold text-blue-700">저장 전</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <label v-for="item in inspectChecks" :key="item.id"
+                class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border-2 border-slate-300 px-3 text-sm font-bold text-slate-700 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50 has-[:checked]:text-blue-800">
+                <input type="checkbox" class="h-5 w-5 shrink-0 accent-blue-600"
+                  :checked="item.id === 'attendance' ? studentAttended(s, attendanceStore.selectedDate, inspectingRecords) : !!inspectingRecords[s.id]?.[item.id]"
+                  :disabled="inspectSaving || !auth.isAdmin" :aria-label="s.name + ' ' + item.label"
+                  @change="setInspectCheck(s.id, item.id, $event.target.checked)" />
+                {{ item.label }}
+              </label>
+            </div>
+            <p v-if="!studentAttended(s, attendanceStore.selectedDate, inspectingRecords) && inspectingRecords[s.id]?.absenceReason"
+              class="break-all rounded-lg bg-red-50 p-2 text-sm text-black">
+              <span class="font-bold text-red-600">결석 사유</span> · {{ inspectingRecords[s.id].absenceReason }}
+            </p>
+            <div v-for="item in inspectDayItems" :key="item.id">
+              <p class="mb-1 text-sm font-bold text-slate-700">{{ item.label }}</p>
+              <AttendanceDaySelect :value="inspectingRecords[s.id]?.[item.id]"
+                :max-days="checkItemMaxDays(item)" :label="s.name + ' ' + item.label"
+                :disabled="inspectSaving || !auth.isAdmin"
+                @change="setInspectCheck(s.id, item.id, $event)" />
+            </div>
+          </article>
+          <p v-if="!inspectingStudents.length" class="text-sm text-slate-500">등록된 학생이 없습니다.</p>
         </div>
+
+        <NewcomerAttendance v-if="inspectContext" :key="inspectContext.groupId + inspectContext.date"
+          stacked :group-id="inspectContext.groupId" :date="inspectContext.date"
+          :disabled="inspectLoading || inspectSaving || !auth.isAdmin" />
 
         <label v-if="inspectingSubmission" class="block text-xs font-bold text-indigo-600">선생님 메모/기도제목
           <textarea v-model="inspectNotes" :disabled="inspectLoading || inspectSaving" rows="3" class="block w-full mt-2 border rounded-xl p-3 text-slate-700 font-normal" />
@@ -483,6 +482,8 @@ const inspectingSubmission = ref(null);
 watch([()=>church.currentYear,()=>attendanceStore.selectedDate],()=>{
   inspectVisible.value=false;inspectContext.value=null;
 });
+const inspectChecks = computed(() => church.activeCheckItems.filter(item => !checkItemMaxDays(item)));
+const inspectDayItems = computed(() => church.activeCheckItems.filter(item => checkItemMaxDays(item)));
 const inspectChanges = computed(()=>{
   const changes={};
   for(const student of inspectingStudents.value)for(const item of church.activeCheckItems){

@@ -1,3 +1,4 @@
+import { validEndpoint } from './pushEndpoint.js';
 import { createHash } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
@@ -18,18 +19,6 @@ async function requireRole(request, role) {
   const profile = await db.collection('users').doc(uid).get();
   if (profile.data()?.role !== role) throw new HttpsError('permission-denied', '권한이 없습니다.');
   return uid;
-}
-
-function validEndpoint(value) {
-  if (typeof value !== 'string' || value.length > 2048) return false;
-  try {
-    const url = new URL(value);
-    const hosts = ['fcm.googleapis.com', 'push.services.mozilla.com', 'push.apple.com', 'notify.windows.com'];
-    return url.protocol === 'https:' && !url.port && !url.username && !url.password && !url.hash
-      && hosts.some(host => url.hostname === host || url.hostname.endsWith('.' + host));
-  } catch {
-    return false;
-  }
 }
 
 function subscriptionRef(endpoint) {

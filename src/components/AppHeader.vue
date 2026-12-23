@@ -44,8 +44,8 @@
         </div>
 
         <ThemeToggle />
-        <!-- <TeacherPushSettings v-if="auth.user && !auth.isAdmin" /> -->
-        <UserManual />
+        <TeacherPushSettings v-if="remindersEnabled && auth.isTeacher" :key="auth.user.id" />
+        <UserManual v-if="church.initialized" :show-on-login="church.manualVisibility[auth.user?.role]" />
         <!-- Logout Button (Large Touch Area) -->
         <VBtn
           type="button"
@@ -69,7 +69,8 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { DBService } from '../api/storage';
 import { useRouter } from 'vue-router';
 import { VAvatar } from 'vuetify/components/VAvatar';
 import { VBtn } from 'vuetify/components/VBtn';
@@ -79,11 +80,18 @@ import { useAuthStore } from '../stores/authStore';
 import { useChurchStore } from '../stores/churchStore';
 import UserManual from './UserManual.vue';
 import ThemeToggle from './ThemeToggle.vue';
-// import TeacherPushSettings from './TeacherPushSettings.vue';
-// import { disablePush } from '../api/pushNotifications';
+import TeacherPushSettings from './TeacherPushSettings.vue';
+import { disablePush, remindersEnabled } from '../api/pushNotifications';
 import { Church, LoaderCircle, LogOut } from 'lucide-vue-next';
 const auth = useAuthStore();
 const church = useChurchStore();
+watch(() => church.initialized && auth.user?.id, (id, _, onCleanup) => {
+  if (!id) return;
+  onCleanup(DBService.watchCheckItems(
+    items => { if (auth.user?.id === id) church.checkItems = items; },
+    error => console.warn('Could not refresh shared settings:', error)
+  ));
+}, { immediate: true });
 const router = useRouter();
 const yearLabel = computed(() => {
   const year = church.currentYear;
@@ -111,10 +119,10 @@ async function handleLogout() {
     });
     if (!isConfirmed) return;
     loggingOut.value = true;
-    // if (!auth.isAdmin) {
-    //   const pushCleanup = disablePush().catch(() => {});
-    //   await Promise.race([pushCleanup, new Promise(resolve => setTimeout(resolve, 1000))]);
-    // }
+    if (remindersEnabled && auth.isTeacher) {
+      const pushCleanup = disablePush().catch(() => {});
+      await Promise.race([pushCleanup, new Promise(resolve => setTimeout(resolve, 1000))]);
+    }
     await auth.logout();
     await router.replace({ name: 'Login' });
   } catch (error) {
