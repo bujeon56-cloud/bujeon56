@@ -34,7 +34,7 @@
     <div v-else class="space-y-2 text-sm leading-6">
       <p>관리자가 우리 반에 보내는 공지와 일요일 출석부 알림을 이 기기에서 받을 수 있습니다.</p>
       <p>일요일 1부 오전 11시, 2부 오후 1시에 출석부를 제출하지 않았고 출석 체크가 0명인 반에만 자동 알림을 보냅니다.</p>
-      <p class="text-slate-600">나중에 상단 종 모양 스위치로 설정할 수 있습니다. 로그아웃하면 이 기기의 알림 등록이 해제됩니다.</p>
+      <p class="text-slate-600">한 반에 한 기기만 등록됩니다. 이 기기에 등록하면 이전 기기에서는 알림을 받지 않습니다. 로그아웃하면 이 기기의 알림 등록이 해제됩니다.</p>
     </div>
     <template #footer>
       <button type="button" class="rounded-xl px-4 py-3 text-sm font-bold" @click="pending = false">{{ blocked ? '확인' : '나중에' }}</button>
@@ -47,9 +47,10 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 import { BellOff, BellRing, LoaderCircle } from 'lucide-vue-next';
 import Modal from './Modal.vue';
+import { db, doc, onSnapshot } from '../api/firebase';
 import { disablePush, enablePush, getPushSubscription, supportsPush } from '../api/pushNotifications';
 
-defineProps({ canPrompt: Boolean });
+const props = defineProps({ canPrompt: Boolean, groupId: {type:String, required:true} });
 const subscribed = ref(false);
 const busy = ref(true);
 const pending = ref(false);
@@ -59,12 +60,13 @@ const site = location.origin;
 const android = /Android/i.test(navigator.userAgent);
 const stage = ref('');
 const problem = ref('');
+let stopRegistration;
 async function refresh() {
   if (!supportsPush()) return;
   const current = Notification.permission;
   blocked.value = current === 'denied';
   if (!blocked.value) retried.value = false;
-  subscribed.value = current === 'granted' && Boolean(await getPushSubscription());
+  subscribed.value = current === 'granted' && Boolean(await getPushSubscription(props.groupId));
   if (subscribed.value) pending.value = false;
 }
 async function onVisibilityChange() {
@@ -79,6 +81,9 @@ async function onVisibilityChange() {
   }
 }
 onMounted(async () => {
+  stopRegistration = onSnapshot(doc(db,'pushRegistrationStatus',props.groupId),()=>{
+    if (subscribed.value) void onVisibilityChange();
+  },()=>{ problem.value='반 알림 등록 상태를 확인하지 못했습니다.'; });
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('pageshow', onVisibilityChange);
   window.addEventListener('focus', onVisibilityChange);
@@ -92,6 +97,7 @@ onMounted(async () => {
   }
 });
 onUnmounted(() => {
+  stopRegistration?.();
   document.removeEventListener('visibilitychange', onVisibilityChange);
   window.removeEventListener('pageshow', onVisibilityChange);
   window.removeEventListener('focus', onVisibilityChange);
@@ -109,10 +115,10 @@ async function toggle() {
   try {
     if (subscribed.value) {
       stage.value = '알림 해제';
-      await disablePush();
+      await disablePush(props.groupId);
       subscribed.value = false;
     } else {
-      await enablePush(value => { stage.value = value; });
+      await enablePush(value => { stage.value = value; }, props.groupId);
       blocked.value = false;
       retried.value = false;
       subscribed.value = true;

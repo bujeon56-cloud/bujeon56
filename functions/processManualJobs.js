@@ -1,12 +1,15 @@
-import { collection, doc, getDocs, query, runTransaction, updateDoc, where, writeBatch } from 'firebase/firestore/lite';
+import { collection, doc, getDoc, getDocs, query, runTransaction, updateDoc, where } from 'firebase/firestore/lite';
 import webPush from 'web-push';
 import { manualRecipients, manualTTL } from './manualPush.js';
 
-export async function removeExpiredDevice(db, id) {
-  const batch = writeBatch(db);
-  batch.delete(doc(db,'reminderDevices',id));
-  batch.delete(doc(db,'pushRegistrationStatus',id));
-  await batch.commit();
+export async function removeExpiredDevice(db, device) {
+  const ref=doc(db,'reminderDevices',device.id);
+  await runTransaction(db,async tx=>{
+    const current=(await tx.get(ref)).data();
+    if (!current || current.endpoint !== device.endpoint || current.uid !== device.uid) return;
+    tx.delete(ref);
+    tx.delete(doc(db,'pushRegistrationStatus',device.id));
+  });
 }
 
 export async function processManualJobs(db) {
@@ -31,6 +34,8 @@ export async function processManualJobs(db) {
     const payload = JSON.stringify({title:job.title,body:job.body});
     let accepted=0, failed=0;
     for (const device of recipients) {
+      const current = (await getDoc(doc(db,'reminderDevices',device.id))).data();
+      if (current?.device !== device.device || current?.uid !== device.uid) { failed++; continue; }
       const TTL=manualTTL(job.createdAt.toMillis(),new Date());
       if (!TTL) { failed++; continue; }
       try {
@@ -39,7 +44,7 @@ export async function processManualJobs(db) {
       } catch(error) {
         failed++;
         if ([404,410].includes(error.statusCode)) {
-          await removeExpiredDevice(db,device.id).catch(()=>{});
+          await removeExpiredDevice(db,device).catch(()=>{});
         }
       }
     }

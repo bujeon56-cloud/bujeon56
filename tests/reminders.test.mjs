@@ -19,7 +19,7 @@ test('Sunday Korean time slots exclude early, late and wrong-service executions'
 
 test('only eligible devices from the selected department and year receive a generic reminder',async()=>{
   const groups=['a','b','c','d'].map((teacherId,i)=>({teacherId,id:'group'+i,departmentId:i===1?'part2':'part1',year:i===2?'2026':'2027'}));
-  const devices=groups.map(({teacherId:uid})=>({uid,id:uid,endpoint:'https://fcm.googleapis.com/test'}));
+  const devices=groups.map(({teacherId:uid,id})=>({uid,id,device:uid,endpoint:'https://fcm.googleapis.com/test'}));
   devices.push({uid:'a',id:'untrusted',endpoint:'https://example.com'});
   const sent=[],claims=new Set();
   const ops={
@@ -47,7 +47,7 @@ test('early runners wait until the scheduled Sunday minute only',()=>{
 
 test('each assigned group is checked separately even for a shared teacher',async()=>{
   const groups=['submitted','pending'].map(id=>({id,teacherId:'t',year:'2027',departmentId:'part1'}));
-  const devices=[{id:'d',uid:'t',endpoint:'https://fcm.googleapis.com/test'}];
+  const devices=groups.map(g=>({id:g.id,device:'d',uid:'t',endpoint:'https://fcm.googleapis.com/test'}));
   const checked=[];
   const result=await runReminders(at('11:00'),groups,devices,{
     claim:async ({groupId})=>{checked.push(groupId);return groupId==='pending';},
@@ -72,7 +72,7 @@ test('manual requests work every day and expire after one hour even across midni
 test('manual push checks both departments and skips stale assignments, other years and duplicate devices',()=>{
   const groups=['a','a','b','c','d','e'].map((teacherId,i)=>({teacherId,id:String(i),departmentId:i<2?'part1':'part2',year:i===4?'2026':'2027'}));
   const targets=groups.slice(0,5).map(({id,teacherId})=>({id,teacherId:id==='3'?'old':teacherId}));
-  const devices=groups.map(({teacherId:uid})=>({uid,endpoint:'https://fcm.googleapis.com/'+uid}));
+  const devices=groups.map(({teacherId:uid,id})=>({uid,id,endpoint:'https://fcm.googleapis.com/'+uid}));
   const {recipients,missing}=manualRecipients({year:'2027',targets},groups,devices);
   assert.deepEqual(recipients.map(d=>d.uid),['a','b']);
   assert.equal(missing,2);
@@ -106,7 +106,7 @@ async function pushClient(failure) {
     setTimeout:(fn,ms)=>setTimeout(fn,failure==='stalled'?10:ms),
     window:{isSecureContext:true,PushManager:{},Notification:{}},Notification:{permission:'granted'},
     navigator:{serviceWorker},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
-    auth:{currentUser:{uid:'teacher'}},db:{},doc:(_,collection,id)=>({collection,id}),
+    getDocFromServer:async()=>({data:()=>writes.at(-1)?.data}),auth:{currentUser:{uid:'teacher'}},db:{},doc:(_,collection,id)=>({collection,id}),
     writeBatch:()=>({set:(ref,data)=>writes.push({ref,data}),commit:async()=>{
       if(failure==='db')throw Object.assign(new Error(),{name:'FirebaseError',code:'permission-denied'});
     }})};
@@ -125,7 +125,7 @@ async function pushClient(failure) {
     };
   }
   const api=new Function(...Object.keys(mocks),source+';return {enablePush,getPushSubscription};')(...Object.values(mocks));
-  return {...api,writes,current:()=>subscription};
+  return {...api,writes,current:()=>subscription,enablePush:progress=>api.enablePush(progress,'groupA'),getPushSubscription:()=>api.getPushSubscription('groupA')};
 }
 
 test('push enrollment waits for worker, normalizes keys and reuses an owned subscription',async()=>{

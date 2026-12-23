@@ -31,7 +31,7 @@ async function main() {
     const result = await runReminders(window, groups, devices, {
       async claim(data) {
         if (!reminderWindow(new Date(), env.REMINDER_SCHEDULE)) return false;
-        const ref = doc(db,'reminderClaims',[data.year,data.date,data.groupId,data.device].join('_'));
+        const ref = doc(db,'reminderClaims',[data.year,data.date,data.groupId].join('_'));
         // Rules check submission and attendance at commit, without exposing either document.
         try {
           return await runTransaction(db, async tx => {
@@ -49,7 +49,7 @@ async function main() {
         if (!reminderWindow(now, env.REMINDER_SCHEDULE)) return false;
         return webPush.sendNotification({endpoint,keys},payload,{TTL:59-now.getUTCSeconds(),timeout:10000});
       },
-      expired: device => removeExpiredDevice(db,device.id),
+      expired: device => removeExpiredDevice(db,device),
     });
     console.log(result);
     if (result.failed) process.exitCode = 1;

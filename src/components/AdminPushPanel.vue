@@ -16,7 +16,7 @@
             <p>자동 알림을 켜 두면 출석부를 제출하지 않았고 새친구를 포함해 출석 체크가 0명인 반에만 보냅니다. 여기서 반을 선택할 필요는 없습니다.</p>
           </div>
         </div>
-        <p class="border-t border-blue-200 pt-2"><strong>알림 받는 방법</strong> · 선생님이 출석부에 로그인한 뒤 상단 종 모양 스위치를 켜 기기별로 알림을 허용해야 합니다. 아이폰은 먼저 홈 화면에 추가한 앱에서 열어 주세요.</p>
+        <p class="border-t border-blue-200 pt-2"><strong>알림 받는 방법</strong> · 선생님이 출석부에 로그인한 뒤 상단 종 모양 스위치를 켜 알림을 허용해야 합니다. 아이폰은 먼저 홈 화면에 추가한 앱에서 열어 주세요.</p>
       </section>
     </header>
     <fieldset :disabled="busy" class="space-y-4 rounded-2xl border-2 border-slate-200 bg-white p-4">
@@ -28,13 +28,13 @@
       </div>
       <div class="rounded-xl bg-slate-50 p-3 text-sm" role="status">
         <p v-if="registrationError" class="font-bold text-red-700">알림 등록 상태를 불러오지 못했습니다. 새로고침해 주세요.</p>
-        <p v-else-if="!deviceCounts">알림 등록 상태 확인 중…</p>
+        <p v-else-if="!registrations">알림 등록 상태 확인 중…</p>
         <p v-else class="flex flex-wrap gap-x-4 gap-y-1 font-bold">
           <span class="text-emerald-800">알림 등록 {{ registeredGroups }}개 반</span>
           <span class="text-amber-800">미등록 {{ available.length - registeredGroups }}개 반</span>
           <span>담당 미배정 {{ church.currentGroups.length - available.length }}개 반</span>
         </p>
-        <p class="mt-1 text-xs text-slate-600">담당 선생님이 출석부에서 알림을 등록한 기기 수입니다. 휴대폰 설정에서 직접 차단한 알림은 바로 반영되지 않을 수 있습니다.</p>
+        <p class="mt-1 text-xs text-slate-600">반마다 마지막으로 등록한 기기 한 대만 알림을 받습니다. 휴대폰 설정에서 직접 차단한 알림은 바로 반영되지 않을 수 있습니다.</p>
       </div>
       <section v-for="(groups,index) in [church.part1Groups,church.part2Groups]" :key="index">
         <div class="mb-2 flex items-center gap-3">
@@ -50,8 +50,8 @@
             <span class="min-w-0">
               <strong class="block">{{ g.name }}</strong>{{ assigned(g) ? g.teacherName : '미배정' }}
               <span v-if="assigned(g)" class="mt-1 block w-fit rounded-lg px-1.5 py-1 text-xs font-bold"
-                :class="!deviceCounts ? 'bg-slate-100 text-slate-600' : deviceCounts.has(g.teacherId) ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'">
-                {{ registrationError ? '확인 불가' : !deviceCounts ? '확인 중' : deviceCounts.has(g.teacherId) ? '등록 ' + deviceCounts.get(g.teacherId) + '대' : '미등록' }}
+                :class="!registrations ? 'bg-slate-100 text-slate-600' : registered(g) ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'">
+                {{ registrationError ? '확인 불가' : !registrations ? '확인 중' : registered(g) ? '등록' : '미등록' }}
               </span>
             </span>
           </label>
@@ -100,21 +100,16 @@ const jobs = collection(db,'manualPushJobs');
 const stop = onSnapshot(query(jobs,orderBy('createdAt','desc'),limit(10)), snapshot=>{
   history.value = snapshot.docs.map(d=>({id:d.id,...d.data()}));
 },()=>{historyError.value=true;});
-const deviceCounts = ref(null);
+const registrations = ref(null);
 const registrationError = ref(false);
 const stopRegistrations = onSnapshot(collection(db,'pushRegistrationStatus'), {includeMetadataChanges:true}, snapshot=>{
   if (snapshot.metadata.fromCache) {
-    deviceCounts.value = null;
+    registrations.value = null;
     return;
   }
-  const counts = new Map();
-  for (const entry of snapshot.docs) {
-    const uid = entry.data().uid;
-    counts.set(uid,(counts.get(uid) || 0)+1);
-  }
-  deviceCounts.value = counts;
+  registrations.value = new Map(snapshot.docs.map(entry=>[entry.id,entry.data().uid]));
 },()=>{
-  deviceCounts.value = null;
+  registrations.value = null;
   registrationError.value = true;
 });
 onUnmounted(()=>{ clearInterval(timer); stop(); stopRegistrations(); });
@@ -124,7 +119,8 @@ const blocked = computed(()=>{
 });
 const assigned = g=>!!g.teacherId;
 const available = computed(()=>[...church.part1Groups,...church.part2Groups].filter(assigned));
-const registeredGroups = computed(()=>available.value.filter(g=>deviceCounts.value?.has(g.teacherId)).length);
+const registered = g=>assigned(g) && registrations.value?.get(g.id)===g.teacherId;
+const registeredGroups = computed(()=>available.value.filter(g=>registered(g)).length);
 const targets = computed(()=>available.value.filter(g=>selected.value.includes(g.id)));
 watch(()=>church.currentYear,()=>{ selected.value=[]; feedback.value=''; });
 function allSelected(groups) {

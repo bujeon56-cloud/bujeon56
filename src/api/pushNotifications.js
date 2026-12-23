@@ -1,4 +1,4 @@
-import { auth, db, doc, writeBatch } from './firebase';
+import { auth, db, doc, writeBatch, getDocFromServer, runTransaction } from './firebase';
 
 // The VAPID public key is distributed to browsers. Cloudflare builds may lack the GitHub Actions variable.
 const defaultPublicKey = 'BOLve8zPaV9tOwwyglzsf4xa28c27PMoxnBlCAN7McUX67wv1mWE6oF0tOmvFP-ohND_u-acy5v6JWVRXtwF9c4';
@@ -20,10 +20,10 @@ async function withDeadline(operation, stage, ms=12000) {
   }
 }
 
-async function deviceRef(endpoint) {
+async function deviceId(endpoint) {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
   const id = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('');
-  return doc(db,'reminderDevices',id);
+  return id;
 }
 
 
@@ -31,10 +31,15 @@ export function supportsPush() {
   return window.isSecureContext && 'Notification' in window && 'PushManager' in window && 'serviceWorker' in navigator;
 }
 
-export async function getPushSubscription() {
+export async function getPushSubscription(groupId) {
   if (!supportsPush() || localStorage.getItem(ownerKey) !== auth.currentUser?.uid) return null;
   const registration = await withDeadline(navigator.serviceWorker.getRegistration(),'출석부 서비스 워커 조회',5000);
-  return registration ? withDeadline(registration.pushManager.getSubscription(),'알림 등록 확인',5000) : null;
+  if (!registration || !groupId) return null;
+  const subscription = await withDeadline(registration.pushManager.getSubscription(),'알림 등록 확인',5000);
+  if (!subscription) return null;
+  const status = await withDeadline(getDocFromServer(doc(db,'pushRegistrationStatus',groupId)),'반 등록 상태 확인',6000);
+  const data = status.data();
+  return data?.uid === auth.currentUser?.uid && data?.device === await deviceId(subscription.endpoint) ? subscription : null;
 }
 
 function applicationKey() {
@@ -75,7 +80,7 @@ async function requestPushPermission() {
   }
 }
 
-export async function enablePush(progress = () => {}) {
+export async function enablePush(progress = () => {}, groupId) {
   if (!supportsPush()) throw new Error('이 브라우저에서는 알림을 받을 수 없습니다.');
   progress('알림 권한 확인');
   const permission = await requestPushPermission();
@@ -85,7 +90,7 @@ export async function enablePush(progress = () => {}) {
     throw error;
   }
   const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('로그인 상태를 확인해주세요.');
+  if (!uid || !groupId) throw new Error('로그인 상태를 확인해주세요.');
   let stage = '출석부 서비스 워커 준비';
   let subscription;
   let created = false;
@@ -115,12 +120,12 @@ export async function enablePush(progress = () => {}) {
     const endpoint = subscription.endpoint;
     const keys = {auth:subscriptionKey(subscription,'auth'),p256dh:subscriptionKey(subscription,'p256dh')};
     if (keys.auth.length !== 22 || keys.p256dh.length !== 87) throw new Error('브라우저 알림 키 형식이 올바르지 않습니다.');
-    const ref = await withDeadline(deviceRef(endpoint),stage);
+    const device = await withDeadline(deviceId(endpoint),stage);
     stage = 'Firebase 기기 등록';
     progress(stage);
     const batch = writeBatch(db);
-    batch.set(ref, { uid, endpoint, keys });
-    batch.set(doc(db,'pushRegistrationStatus',ref.id), {uid});
+    batch.set(doc(db,'reminderDevices',groupId), { uid, device, endpoint, keys });
+    batch.set(doc(db,'pushRegistrationStatus',groupId), {uid,device});
     await withDeadline(batch.commit(),stage);
     stage = '이 기기에 설정 저장';
     localStorage.setItem(ownerKey,uid);
@@ -135,12 +140,19 @@ export async function enablePush(progress = () => {}) {
   }
 }
 
-export async function disablePush() {
-  const subscription = await getPushSubscription();
+export async function disablePush(groupId) {
+  const uid = auth.currentUser?.uid;
+  if (!groupId || !uid || localStorage.getItem(ownerKey)!==uid) return;
+  const registration = await withDeadline(navigator.serviceWorker.getRegistration(),'알림 확인',5000);
+  const subscription = await withDeadline(registration?.pushManager.getSubscription(),'기기 확인',5000);
   if (!subscription) return;
-  const ref = await deviceRef(subscription.endpoint);
-  const batch = writeBatch(db);
-  batch.delete(ref);
-  batch.delete(doc(db,'pushRegistrationStatus',ref.id));
-  await withDeadline(Promise.all([batch.commit(), subscription.unsubscribe().then(() => localStorage.removeItem(ownerKey))]),'알림 해제');
+  const device = await deviceId(subscription.endpoint);
+  const status = doc(db,'pushRegistrationStatus',groupId);
+  const remove = runTransaction(db,async tx=>{
+    const current = (await tx.get(status)).data();
+    if (current?.uid!==uid || current.device!==device) return;
+    tx.delete(doc(db,'reminderDevices',groupId));
+    tx.delete(status);
+  });
+  await withDeadline(Promise.all([remove,subscription.unsubscribe().then(()=>localStorage.removeItem(ownerKey))]),'알림 해제');
 }

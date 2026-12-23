@@ -27,10 +27,10 @@ export async function runReminders(window, groups, devices, { claim, send, expir
   const result = { accepted: 0, skipped: 0, failed: 0 };
   if (!window) return result;
   const targets = devices.flatMap(device => groups.filter(g => g.year === window.year && g.departmentId === window.departmentId
-      && g.teacherId && g.teacherId === device.uid).map(group => ({group, device})));
+      && g.id === device.id && g.teacherId && g.teacherId === device.uid).map(group => ({group, device})));
   async function notify({group, device}) {
     if (!validEndpoint(device.endpoint)) return;
-    const data = {year:window.year, date:window.date, groupId:group.id, device:device.id};
+    const data = {year:window.year, date:window.date, groupId:group.id, device:device.device};
     if (!await claim(data)) {
       result.skipped++;
       return;

@@ -44,7 +44,7 @@
         </div>
 
         <ThemeToggle />
-        <TeacherPushSettings v-if="auth.isTeacher" :key="auth.user.id"
+        <TeacherPushSettings v-if="auth.isTeacher && currentGroup" :key="currentGroup.id" :group-id="currentGroup.id"
           :can-prompt="church.initialized && !manualOpen" />
         <UserManual v-if="church.initialized" :show-on-login="church.manualVisibility[auth.user?.role]"
           @visibility="manualOpen = $event" />
@@ -123,7 +123,7 @@ async function handleLogout() {
     if (!isConfirmed) return;
     loggingOut.value = true;
     if (auth.isTeacher) {
-      const pushCleanup = disablePush().catch(() => {});
+      const pushCleanup = disablePush(currentGroup.value?.id).catch(() => {});
       await Promise.race([pushCleanup, new Promise(resolve => setTimeout(resolve, 1000))]);
     }
     await auth.logout();

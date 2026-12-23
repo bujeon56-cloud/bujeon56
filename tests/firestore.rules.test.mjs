@@ -161,9 +161,9 @@ test('Sunday reminders require an assigned teacher, active year and missing subm
  const teacher=env.authenticatedContext('teacher').firestore();
  const other=env.authenticatedContext('other').firestore();
  const device='a'.repeat(64);
- const data={uid:'teacher',endpoint:'https://fcm.googleapis.com/test',keys:{auth:'a'.repeat(22),p256dh:'b'.repeat(87)}};
- const subscription=db=>doc(db,'reminderDevices',device);
- const claim=(db,date='2026-10-25')=>setDoc(doc(db,'reminderClaims', '2026_'+date+'_'+groupA+'_'+device),{year:'2026',date,groupId:groupA,device});
+ const data={uid:'teacher',device,endpoint:'https://fcm.googleapis.com/test',keys:{auth:'a'.repeat(22),p256dh:'b'.repeat(87)}};
+ const subscription=db=>doc(db,'reminderDevices',groupA);
+ const claim=(db,date='2026-10-25')=>setDoc(doc(db,'reminderClaims', '2026_'+date+'_'+groupA),{year:'2026',date,groupId:groupA,device});
  await env.withSecurityRulesDisabled(async context=>{
    const db=context.firestore();
    await setDoc(doc(db,'reminderSenders','sender'),{});
@@ -171,7 +171,11 @@ test('Sunday reminders require an assigned teacher, active year and missing subm
  });
  await assertFails(setDoc(doc(teacher,'reminderSenders','teacher'),{}));
  await assertFails(setDoc(subscription(other),data));
- await assertSucceeds(setDoc(subscription(teacher),data));
+ const {writeBatch}=await import('firebase/firestore');
+ const registration=writeBatch(teacher);
+ registration.set(subscription(teacher),data);
+ registration.set(doc(teacher,'pushRegistrationStatus',groupA),{uid:'teacher',device});
+ await assertSucceeds(registration.commit());
  await assertFails(setDoc(subscription(other),{...data,uid:'other'}));
  await assertFails(getDoc(subscription(other)));
  await assertFails(getDocs(collection(sender,'students')));
@@ -195,7 +199,7 @@ test('Sunday reminders require an assigned teacher, active year and missing subm
  await assertSucceeds(claim(sender,'2026-11-15'));
  await assertSucceeds(updateDoc(doc(env.authenticatedContext('admin').firestore(),'years','2026'),{isCurrent:false}));
  await assertFails(claim(sender,'2026-11-08'));
- await assertSucceeds(deleteDoc(subscription(teacher)));
+ await assertFails(deleteDoc(subscription(teacher)));
 });
 
 test('manual push jobs are admin only, every day, and sender cannot change targets', async()=>{
@@ -223,36 +227,41 @@ test('manual push jobs are admin only, every day, and sender cannot change targe
   await assertFails(updateDoc(job(sender),{status:'pending'}));
 });
 
-test('admin sees counts without delivery keys and registration follows the subscription', async()=>{
-  const {writeBatch}=await import('firebase/firestore');
-  const admin=env.authenticatedContext('admin').firestore();
-  const teacher=env.authenticatedContext('teacher').firestore();
-  const other=env.authenticatedContext('other').firestore();
-  const sender=env.authenticatedContext('sender').firestore();
-  await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'reminderSenders','sender'),{}));
-  const sub=(db,id)=>doc(db,'reminderDevices',id);
-  const status=(db,id)=>doc(db,'pushRegistrationStatus',id);
-  const ids=['a'.repeat(64),'b'.repeat(64)];
-  const data={uid:'teacher',endpoint:'https://fcm.googleapis.com/test',keys:{auth:'a'.repeat(22),p256dh:'b'.repeat(87)}};
-  await assertFails(setDoc(status(teacher,ids[0]),{uid:'teacher'}));
-  for(const id of ids){
-    const batch=writeBatch(teacher);
-    batch.set(sub(teacher,id),data);
-    batch.set(status(teacher,id),{uid:'teacher'});
-    await assertSucceeds(batch.commit());
-  }
-  const count=async()=> (await getDocs(collection(admin,'pushRegistrationStatus'))).size;
-  assert.equal(await count(),2);
-  await assertFails(getDoc(sub(admin,ids[0])));
-  await assertFails(getDocs(collection(other,'pushRegistrationStatus')));
-  await assertFails(setDoc(status(other,ids[0]),{uid:'other'}));
-  await assertFails(setDoc(status(teacher,ids[0]),data));
-  await assertFails(deleteDoc(status(teacher,ids[0])));
-  for(const [index,actor] of [teacher,sender].entries()){
-    const batch=writeBatch(actor);
-    batch.delete(sub(actor,ids[index]));
-    batch.delete(status(actor,ids[index]));
-    await assertSucceeds(batch.commit());
-    assert.equal(await count(),1-index);
-  }
+test('one device per group: replacement, isolation, status and expiration',async()=>{
+ const {writeBatch}=await import('firebase/firestore');
+ const client=uid=>env.authenticatedContext(uid).firestore();
+ const admin=client('admin'),teacher=client('teacher'),sender=client('sender'),other=client('other');
+ await env.withSecurityRulesDisabled(async ctx=>{
+   const db=ctx.firestore();
+   await setDoc(doc(db,'years','2026'),{isCurrent:true});
+   await setDoc(doc(db,'reminderSenders','sender'),{});
+ });
+ const sub=db=>doc(db,'reminderDevices',groupA);
+ const status=db=>doc(db,'pushRegistrationStatus',groupA);
+ const register=(db,uid,device)=>{
+   const batch=writeBatch(db);
+   batch.set(sub(db),{uid,device,endpoint:'https://fcm.googleapis.com/'+device,keys:{auth:'a'.repeat(22),p256dh:'b'.repeat(87)}});
+   batch.set(status(db),{uid,device});
+   return batch.commit();
+ };
+ const a='a'.repeat(64),b='b'.repeat(64);
+ await assertFails(register(other,'other',a));
+ await assertSucceeds(register(teacher,'teacher',a));
+ await assertFails(updateDoc(status(teacher),{device:b}));
+ await assertSucceeds(register(teacher,'teacher',b));
+ assert.equal((await getDocs(collection(admin,'pushRegistrationStatus'))).size,1);
+ assert.equal((await getDoc(status(teacher))).data().device,b);
+ assert.equal((await getDocs(collection(sender,'reminderDevices'))).size,1);
+ assert.equal((await getDoc(sub(sender))).data().device,b);
+ await assertFails(getDoc(sub(admin)));
+ await assertFails(getDoc(status(other)));
+ await assertFails(deleteDoc(status(teacher)));
+ for(const actor of [sender,teacher]){
+   const batch=writeBatch(actor);
+   batch.delete(sub(actor));
+   batch.delete(status(actor));
+   await assertSucceeds(batch.commit());
+   assert.equal((await getDocs(collection(admin,'pushRegistrationStatus'))).size,0);
+   await assertSucceeds(register(teacher,'teacher',a));
+ }
 });

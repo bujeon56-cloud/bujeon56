@@ -10,12 +10,14 @@ export function manualRecipients(job, groups, devices) {
   const matched = new Map(groups.filter(g=>g.year===job.year && ['part1','part2'].includes(g.departmentId))
     .map(g=>[g.id,g.teacherId]));
   const targets = job.targets.filter(t=>t?.teacherId && matched.get(t.id)===t.teacherId);
-  const ids = new Set(targets.map(t=>t.teacherId));
+  const byGroup = new Map(devices.map(d=>[d.id,d]));
   const unique = new Map();
-  for (const d of devices) {
-    if (ids.has(d.uid) && validEndpoint(d.endpoint)) unique.set(d.endpoint,d);
+  let missing = job.targets.length;
+  for (const target of targets) {
+    const d = byGroup.get(target.id);
+    if (d?.uid !== target.teacherId || !validEndpoint(d.endpoint)) continue;
+    unique.set(d.endpoint,d);
+    missing--;
   }
-  const recipients = [...unique.values()];
-  const reached = new Set(recipients.map(d=>d.uid));
-  return {recipients, missing:job.targets.length-targets.filter(t=>reached.has(t.teacherId)).length};
+  return {recipients:[...unique.values()], missing};
 }
