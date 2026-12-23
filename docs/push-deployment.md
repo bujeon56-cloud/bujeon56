@@ -1,5 +1,11 @@
 # 주일 출석부 자동 알림
 
+## 운영 PWA 배포 확인
+
+운영 주소는 https://bujeon56.bujeon56.workers.dev/ 입니다. GitHub Pages와 Cloudflare Workers는 별도로 빌드됩니다. main에 푸시한 뒤 해당 커밋의 Workers Builds 작업과 운영 주소에서 반 계정의 알림 스위치를 확인합니다.
+
+Cloudflare에 VITE_PUSH_VAPID_PUBLIC_KEY가 없으면 앱에 포함된 공개키를 사용합니다. 키를 교체할 때는 src/api/pushNotifications.js의 defaultPublicKey와 각 빌드 환경 및 발송 작업의 공개키를 함께 갱신하고 기기에서 재등록합니다. 비공개키는 브라우저에 포함하지 않습니다.
+
 매주 일요일 한국 시간 11시에 1부, 13시에 2부를 확인합니다. 활성 연도가 오늘과 같고, 제출 문서가 없으며, 일반 학생과 새친구 모두 출석 체크가 0명일 때만 등록된 기기에 웹 푸시를 보냅니다. 학생 이름, 결석 사유, 연락처는 알림으로 보내지 않습니다.
 
 ## 결제 연결 없이 설정하기
