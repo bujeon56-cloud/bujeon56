@@ -2,7 +2,22 @@
   <form class="mx-auto max-w-4xl space-y-4 p-3 text-slate-800" @submit.prevent="send">
     <header>
       <h1 class="text-xl font-black">Push 알림 보내기</h1>
-      <p class="mt-1 text-sm text-slate-600">한국 시간 일요일에만 선택한 반의 담당 선생님에게 보냅니다. 출석 여부와 관계없이 기기당 한 번 발송합니다.</p>
+      <section aria-label="Push 이용 안내" class="mt-3 space-y-3 rounded-2xl border-2 border-blue-200 bg-blue-50 p-4 text-sm leading-6 text-slate-700 [word-break:keep-all]">
+        <p class="font-bold text-blue-900">Push는 담당 선생님의 기기로 보내는 알림입니다. 한국 시간으로 일요일에만 발송합니다.</p>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div>
+            <h2 class="font-bold text-slate-900">관리자 직접 발송</h2>
+            <p>한 반 또는 여러 반을 선택하고 제목과 내용을 입력한 뒤 <strong>발송 요청</strong>을 누르세요. 출석 여부와 관계없이 같은 기기에는 한 번만 보냅니다.</p>
+            <p class="mt-1">약 5분마다 요청을 확인합니다. 처리 결과는 아래 <strong>최근 발송 요청</strong>에서 확인하세요.</p>
+          </div>
+          <div>
+            <h2 class="font-bold text-slate-900">자동 출석 알림</h2>
+            <p class="font-bold text-blue-800">1부 오전 11시 · 2부 오후 1시</p>
+            <p>자동 알림을 켜 두면 출석부를 제출하지 않았고 새친구를 포함해 출석 체크가 0명인 반에만 보냅니다. 여기서 반을 선택할 필요는 없습니다.</p>
+          </div>
+        </div>
+        <p class="border-t border-blue-200 pt-2"><strong>알림 받는 방법</strong> · 선생님이 출석부에 로그인한 뒤 상단 종 모양 버튼을 눌러 기기별로 알림을 허용해야 합니다. 아이폰은 먼저 홈 화면에 추가한 앱에서 열어 주세요.</p>
+      </section>
     </header>
     <fieldset :disabled="busy" class="space-y-4 rounded-2xl border-2 border-slate-200 bg-white p-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -35,7 +50,7 @@
         <textarea v-model.trim="body" required maxlength="240" rows="3" placeholder="선생님에게 전달할 내용을 입력하세요." class="mt-1 block w-full rounded-xl border-2 p-3 font-normal" />
       </label>
       <p class="text-xs text-slate-600">잠금 화면에 표시될 수 있으니 학생 이름이나 결석 사유 등 개인정보는 입력하지 마세요.</p>
-      <p class="text-sm">일요일에 약 5분마다 발송 요청을 확인합니다. 지연될 수 있으며 1시간이 지나거나 월요일이 되면 만료됩니다.</p>
+      <p class="text-sm">발송이 지연될 수 있습니다. 대기 중인 요청은 1시간이 지나거나 월요일이 되면 만료됩니다.</p>
       <p v-if="blocked" class="text-sm font-bold text-amber-800">{{ blocked }}</p>
       <button :disabled="!!blocked || !targets.length || !title || !body" class="w-full rounded-xl bg-blue-600 py-3 font-bold text-white disabled:opacity-50">
         {{ busy ? '요청 중…' : targets.length + '개 반에 발송 요청' }}
