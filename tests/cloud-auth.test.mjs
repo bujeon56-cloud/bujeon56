@@ -109,3 +109,28 @@ test('cloud failures never fall back to local storage or return success',async()
  for(const operation of operations) await assert.rejects(operation,error=>error===failure);
  delete globalThis.__dbTest;
 });
+
+import { recoverRoute } from '../src/router/recoverRoute.js';
+
+test('stale login chunks update the worker and reload once without losing in-progress edits', async()=>{
+  const calls=[], storage=new Map();
+  const worker=new EventTarget();
+  worker.controller={};
+  worker.getRegistration=async()=>({
+    installing:{},
+    update:async()=>{calls.push('update');worker.dispatchEvent(new Event('controllerchange'));}
+  });
+  const browser={
+    sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
+    navigator:{serviceWorker:worker,onLine:true},
+    location:{reload:()=>calls.push('reload')},
+    dispatchEvent:e=>calls.push(e.type)
+  };
+  const error=new TypeError('Failed to fetch dynamically imported module: https://example.org/assets/AdminLayout-old.js');
+  const login={matched:[{}],name:'Login'};
+  assert.equal(await recoverRoute(new Error('invalid credentials'),login,browser),false);
+  assert.equal(await recoverRoute(error,{matched:[{}],name:'AdminSettings'},browser),false);
+  assert.equal(await recoverRoute(error,login,browser),true);
+  assert.equal(await recoverRoute(error,{matched:[]},browser),false);
+  assert.deepEqual(calls,['bujeon-error','update','reload','bujeon-error']);
+});

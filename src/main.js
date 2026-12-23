@@ -3,6 +3,7 @@ import { createPinia } from 'pinia';
 import { createVuetify } from 'vuetify';
 import { aliases, mdi } from 'vuetify/iconsets/mdi-svg';
 import router from './router';
+import { recoverRoute } from './router/recoverRoute.js';
 import './style.css';
 import App from './App.vue';
 import { authErrorMessage } from './stores/authStore';
@@ -26,6 +27,10 @@ app.use(createVuetify({
     },
   },
 }));
+router.onError((error, to, from) => {
+  console.error('Route loading failed', error);
+  void recoverRoute(error, from);
+});
 app.use(router);
 
 app.mount('#app');

@@ -29,6 +29,7 @@ import { useRouter } from 'vue-router';
 import { VBtn } from 'vuetify/components/VBtn';
 import { VCard } from 'vuetify/components/VCard';
 import { useAuthStore, authErrorMessage } from '../stores/authStore';
+import { isRouteAssetError } from '../router/recoverRoute.js';
 const loginIdKey = 'bujeon:login-id';
 const auth = useAuthStore();
 const router = useRouter();
@@ -54,7 +55,11 @@ async function handleSubmit() {
   try {
     const user = await auth.login(email.value, password.value, rememberLogin.value);
     await router.push(user.role === 'admin' ? '/admin/dashboard' : '/teacher/attendance');
-  } catch (err) { error.value = authErrorMessage(err); }
+  } catch (err) {
+    error.value = isRouteAssetError(err)
+      ? '로그인 후 화면을 불러오지 못했습니다. 자동으로 열리지 않으면 새로고침해 주세요.'
+      : authErrorMessage(err);
+  }
   finally { busy.value = false; }
 }
 </script>
