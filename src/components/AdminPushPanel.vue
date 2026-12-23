@@ -26,6 +26,16 @@
           {{ targets.length === available.length ? '전체 해제' : '전체 선택' }}
         </button>
       </div>
+      <div class="rounded-xl bg-slate-50 p-3 text-sm" role="status">
+        <p v-if="registrationError" class="font-bold text-red-700">알림 등록 상태를 불러오지 못했습니다. 새로고침해 주세요.</p>
+        <p v-else-if="!deviceCounts">알림 등록 상태 확인 중…</p>
+        <p v-else class="flex flex-wrap gap-x-4 gap-y-1 font-bold">
+          <span class="text-emerald-800">알림 등록 {{ registeredGroups }}개 반</span>
+          <span class="text-amber-800">미등록 {{ available.length - registeredGroups }}개 반</span>
+          <span>담당 미배정 {{ church.currentGroups.length - available.length }}개 반</span>
+        </p>
+        <p class="mt-1 text-xs text-slate-600">담당 선생님이 출석부에서 알림을 등록한 기기 수입니다. 휴대폰 설정에서 직접 차단한 알림은 바로 반영되지 않을 수 있습니다.</p>
+      </div>
       <section v-for="(groups,index) in [church.part1Groups,church.part2Groups]" :key="index">
         <div class="mb-2 flex items-center gap-3">
           <h3 class="font-bold">{{ index+1 }}부</h3>
@@ -37,7 +47,13 @@
           <label v-for="g in groups" :key="g.id" class="flex items-center gap-2 rounded-xl border-2 p-3 text-sm"
             :class="[selected.includes(g.id) ? 'border-blue-600 bg-blue-50' : 'border-slate-200',assigned(g) ? 'cursor-pointer' : 'opacity-50']">
             <input v-model="selected" type="checkbox" class="h-5 w-5 shrink-0 accent-blue-600" :value="g.id" :disabled="!assigned(g)" />
-            <span><strong class="block">{{ g.name }}</strong>{{ assigned(g) ? g.teacherName : '미배정' }}</span>
+            <span class="min-w-0">
+              <strong class="block">{{ g.name }}</strong>{{ assigned(g) ? g.teacherName : '미배정' }}
+              <span v-if="assigned(g)" class="mt-1 block w-fit rounded-lg px-1.5 py-1 text-xs font-bold"
+                :class="!deviceCounts ? 'bg-slate-100 text-slate-600' : deviceCounts.has(g.teacherId) ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'">
+                {{ registrationError ? '확인 불가' : !deviceCounts ? '확인 중' : deviceCounts.has(g.teacherId) ? '등록 ' + deviceCounts.get(g.teacherId) + '대' : '미등록' }}
+              </span>
+            </span>
           </label>
         </div>
       </section>
@@ -84,13 +100,31 @@ const jobs = collection(db,'manualPushJobs');
 const stop = onSnapshot(query(jobs,orderBy('createdAt','desc'),limit(10)), snapshot=>{
   history.value = snapshot.docs.map(d=>({id:d.id,...d.data()}));
 },()=>{historyError.value=true;});
-onUnmounted(()=>{ clearInterval(timer); stop(); });
+const deviceCounts = ref(null);
+const registrationError = ref(false);
+const stopRegistrations = onSnapshot(collection(db,'pushRegistrationStatus'), {includeMetadataChanges:true}, snapshot=>{
+  if (snapshot.metadata.fromCache) {
+    deviceCounts.value = null;
+    return;
+  }
+  const counts = new Map();
+  for (const entry of snapshot.docs) {
+    const uid = entry.data().uid;
+    counts.set(uid,(counts.get(uid) || 0)+1);
+  }
+  deviceCounts.value = counts;
+},()=>{
+  deviceCounts.value = null;
+  registrationError.value = true;
+});
+onUnmounted(()=>{ clearInterval(timer); stop(); stopRegistrations(); });
 const blocked = computed(()=>{
   if (!church.years.some(y=>y.isCurrent && y.id===church.currentYear)) return '활성 연도를 선택해 주세요.';
   return '';
 });
 const assigned = g=>!!g.teacherId;
 const available = computed(()=>[...church.part1Groups,...church.part2Groups].filter(assigned));
+const registeredGroups = computed(()=>available.value.filter(g=>deviceCounts.value?.has(g.teacherId)).length);
 const targets = computed(()=>available.value.filter(g=>selected.value.includes(g.id)));
 watch(()=>church.currentYear,()=>{ selected.value=[]; feedback.value=''; });
 function allSelected(groups) {

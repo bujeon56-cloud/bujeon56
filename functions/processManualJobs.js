@@ -1,6 +1,13 @@
-import { collection, deleteDoc, doc, getDocs, query, runTransaction, updateDoc, where } from 'firebase/firestore/lite';
+import { collection, doc, getDocs, query, runTransaction, updateDoc, where, writeBatch } from 'firebase/firestore/lite';
 import webPush from 'web-push';
 import { manualRecipients, manualTTL } from './manualPush.js';
+
+export async function removeExpiredDevice(db, id) {
+  const batch = writeBatch(db);
+  batch.delete(doc(db,'reminderDevices',id));
+  batch.delete(doc(db,'pushRegistrationStatus',id));
+  await batch.commit();
+}
 
 export async function processManualJobs(db) {
   const rows = async q => (await getDocs(q)).docs.map(d=>({...d.data(),id:d.id}));
@@ -32,7 +39,7 @@ export async function processManualJobs(db) {
       } catch(error) {
         failed++;
         if ([404,410].includes(error.statusCode)) {
-          await deleteDoc(doc(db,'reminderDevices',device.id)).catch(()=>{});
+          await removeExpiredDevice(db,device.id).catch(()=>{});
         }
       }
     }

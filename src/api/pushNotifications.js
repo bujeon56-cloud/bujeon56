@@ -1,4 +1,4 @@
-import { auth, db, doc, setDoc, deleteDoc } from './firebase';
+import { auth, db, doc, writeBatch } from './firebase';
 
 const publicKey = import.meta.env.VITE_PUSH_VAPID_PUBLIC_KEY;
 export const remindersEnabled = /^[\w-]{87}$/.test(publicKey || '');
@@ -34,7 +34,11 @@ export async function enablePush() {
   const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });
   try {
     const {endpoint,keys} = subscription.toJSON();
-    await setDoc(await deviceRef(endpoint), { uid, endpoint, keys });
+    const ref = await deviceRef(endpoint);
+    const batch = writeBatch(db);
+    batch.set(ref, { uid, endpoint, keys });
+    batch.set(doc(db,'pushRegistrationStatus',ref.id), {uid});
+    await batch.commit();
     localStorage.setItem(ownerKey,uid);
   } catch (error) {
     await subscription.unsubscribe().catch(() => {});
@@ -45,7 +49,9 @@ export async function enablePush() {
 export async function disablePush() {
   const subscription = await getPushSubscription();
   if (!subscription) return;
-  await subscription.unsubscribe();
-  localStorage.removeItem(ownerKey);
-  await deleteDoc(await deviceRef(subscription.endpoint)).catch(() => {});
+  const ref = await deviceRef(subscription.endpoint);
+  const batch = writeBatch(db);
+  batch.delete(ref);
+  batch.delete(doc(db,'pushRegistrationStatus',ref.id));
+  await Promise.all([batch.commit(), subscription.unsubscribe().then(() => localStorage.removeItem(ownerKey))]);
 }

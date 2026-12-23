@@ -1,7 +1,7 @@
-import { processManualJobs } from './processManualJobs.js';
+import { processManualJobs, removeExpiredDevice } from './processManualJobs.js';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
-import { collection, deleteDoc, doc, getDocs, getFirestore, query, runTransaction, where } from 'firebase/firestore/lite';
+import { collection, doc, getDocs, getFirestore, query, runTransaction, where } from 'firebase/firestore/lite';
 import webPush from 'web-push';
 import { setTimeout as wait } from 'node:timers/promises';
 import { reminderDelay, reminderWindow, runReminders } from './reminders.js';
@@ -49,7 +49,7 @@ async function main() {
         if (!reminderWindow(now, env.REMINDER_SCHEDULE)) return false;
         return webPush.sendNotification({endpoint,keys},payload,{TTL:59-now.getUTCSeconds(),timeout:10000});
       },
-      expired: device => deleteDoc(doc(db,'reminderDevices',device.id)),
+      expired: device => removeExpiredDevice(db,device.id),
     });
     console.log(result);
     if (result.failed) process.exitCode = 1;

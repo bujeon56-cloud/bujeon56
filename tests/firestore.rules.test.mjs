@@ -222,3 +222,37 @@ test('manual push jobs are admin only, every day, and sender cannot change targe
   await assertSucceeds(updateDoc(job(sender),{status:'done',accepted:1,failed:0,missing:0}));
   await assertFails(updateDoc(job(sender),{status:'pending'}));
 });
+
+test('admin sees counts without delivery keys and registration follows the subscription', async()=>{
+  const {writeBatch}=await import('firebase/firestore');
+  const admin=env.authenticatedContext('admin').firestore();
+  const teacher=env.authenticatedContext('teacher').firestore();
+  const other=env.authenticatedContext('other').firestore();
+  const sender=env.authenticatedContext('sender').firestore();
+  await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'reminderSenders','sender'),{}));
+  const sub=(db,id)=>doc(db,'reminderDevices',id);
+  const status=(db,id)=>doc(db,'pushRegistrationStatus',id);
+  const ids=['a'.repeat(64),'b'.repeat(64)];
+  const data={uid:'teacher',endpoint:'https://fcm.googleapis.com/test',keys:{auth:'a'.repeat(22),p256dh:'b'.repeat(87)}};
+  await assertFails(setDoc(status(teacher,ids[0]),{uid:'teacher'}));
+  for(const id of ids){
+    const batch=writeBatch(teacher);
+    batch.set(sub(teacher,id),data);
+    batch.set(status(teacher,id),{uid:'teacher'});
+    await assertSucceeds(batch.commit());
+  }
+  const count=async()=> (await getDocs(collection(admin,'pushRegistrationStatus'))).size;
+  assert.equal(await count(),2);
+  await assertFails(getDoc(sub(admin,ids[0])));
+  await assertFails(getDocs(collection(other,'pushRegistrationStatus')));
+  await assertFails(setDoc(status(other,ids[0]),{uid:'other'}));
+  await assertFails(setDoc(status(teacher,ids[0]),data));
+  await assertFails(deleteDoc(status(teacher,ids[0])));
+  for(const [index,actor] of [teacher,sender].entries()){
+    const batch=writeBatch(actor);
+    batch.delete(sub(actor,ids[index]));
+    batch.delete(status(actor,ids[index]));
+    await assertSucceeds(batch.commit());
+    assert.equal(await count(),1-index);
+  }
+});
