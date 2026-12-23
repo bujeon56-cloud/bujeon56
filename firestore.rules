@@ -16,14 +16,9 @@ service cloud.firestore {
     function reminderSender() {
       return signedIn() && exists(/databases/$(database)/documents/reminderSenders/$(request.auth.uid));
     }
-    function koreanSunday() {
-      // Unix epoch was a Thursday. Sunday starts Saturday 15:00 UTC.
-      let offset = request.time.toMillis() % 604800000;
-      return offset >= 226800000 && offset < 313200000;
-    }
     match /manualPushJobs/{job} {
       allow read: if admin() || reminderSender();
-      allow create: if admin() && koreanSunday()
+      allow create: if admin()
         && request.resource.data.keys().hasOnly(['actor','year','title','body','targets','createdAt','status'])
         && request.resource.data.actor == request.auth.uid
         && request.resource.data.createdAt == request.time

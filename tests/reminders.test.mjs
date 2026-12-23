@@ -59,14 +59,14 @@ test('each assigned group is checked separately even for a shared teacher',async
 
 import {manualRecipients,manualTTL} from '../functions/manualPush.js';
 
-test('Sunday manual requests expire at midnight KST or after one hour',()=>{
-  const start=Date.parse('2027-01-03T00:00:00+09:00');
-  const end=start+86400000;
-  assert.equal(manualTTL(start-1000,new Date(start-1000)),0);
-  assert.equal(manualTTL(start,new Date(start)),3600);
-  assert.equal(manualTTL(start,new Date(start+3600000)),0);
-  assert.equal(manualTTL(end-30000,new Date(end-20000)),20);
-  assert.equal(manualTTL(end-30000,new Date(end)),0);
+test('manual requests work every day and expire after one hour even across midnight',()=>{
+  for(let day=3;day<=9;day++){
+    const start=Date.parse('2027-01-0'+day+'T23:59:30+09:00');
+    assert.equal(manualTTL(start,new Date(start-1)),0);
+    assert.equal(manualTTL(start,new Date(start)),3600);
+    assert.equal(manualTTL(start,new Date(start+30000)),3570);
+    assert.equal(manualTTL(start,new Date(start+3600000)),0);
+  }
 });
 
 test('manual push checks both departments and skips stale assignments, other years and duplicate devices',()=>{

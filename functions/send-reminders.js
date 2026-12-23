@@ -1,4 +1,3 @@
-import { isSunday, seoulDate } from '../src/utils/sundays.js';
 import { processManualJobs } from './processManualJobs.js';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
@@ -10,7 +9,6 @@ import { reminderDelay, reminderWindow, runReminders } from './reminders.js';
 async function main() {
   const env = process.env;
   const manual = env.PUSH_MODE === 'manual';
-  if (manual && !isSunday(seoulDate())) return;
   const delay = manual ? 0 : reminderDelay(new Date(), env.REMINDER_SCHEDULE);
   if (delay === null) return;
   if (delay) await wait(delay);

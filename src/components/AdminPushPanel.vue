@@ -3,7 +3,7 @@
     <header>
       <h1 class="text-xl font-black">Push 알림 보내기</h1>
       <section aria-label="Push 이용 안내" class="mt-3 space-y-3 rounded-2xl border-2 border-blue-200 bg-blue-50 p-4 text-sm leading-6 text-slate-700 [word-break:keep-all]">
-        <p class="font-bold text-blue-900">Push는 담당 선생님의 기기로 보내는 알림입니다. 한국 시간으로 일요일에만 발송합니다.</p>
+        <p class="font-bold text-blue-900">Push는 담당 선생님의 기기로 보내는 알림입니다. 관리자는 요일과 관계없이 직접 발송할 수 있습니다.</p>
         <div class="grid gap-3 sm:grid-cols-2">
           <div>
             <h2 class="font-bold text-slate-900">관리자 직접 발송</h2>
@@ -12,7 +12,7 @@
           </div>
           <div>
             <h2 class="font-bold text-slate-900">자동 출석 알림</h2>
-            <p class="font-bold text-blue-800">1부 오전 11시 · 2부 오후 1시</p>
+            <p class="font-bold text-blue-800">매주 일요일(한국 시간) · 1부 오전 11시 · 2부 오후 1시</p>
             <p>자동 알림을 켜 두면 출석부를 제출하지 않았고 새친구를 포함해 출석 체크가 0명인 반에만 보냅니다. 여기서 반을 선택할 필요는 없습니다.</p>
           </div>
         </div>
@@ -50,7 +50,7 @@
         <textarea v-model.trim="body" required maxlength="240" rows="3" placeholder="선생님에게 전달할 내용을 입력하세요." class="mt-1 block w-full rounded-xl border-2 p-3 font-normal" />
       </label>
       <p class="text-xs text-slate-600">잠금 화면에 표시될 수 있으니 학생 이름이나 결석 사유 등 개인정보는 입력하지 마세요.</p>
-      <p class="text-sm">발송이 지연될 수 있습니다. 대기 중인 요청은 1시간이 지나거나 월요일이 되면 만료됩니다.</p>
+      <p class="text-sm">발송이 지연될 수 있습니다. 대기 중인 요청은 1시간이 지나면 만료됩니다.</p>
       <p v-if="blocked" class="text-sm font-bold text-amber-800">{{ blocked }}</p>
       <button :disabled="!!blocked || !targets.length || !title || !body" class="w-full rounded-xl bg-blue-600 py-3 font-bold text-white disabled:opacity-50">
         {{ busy ? '요청 중…' : targets.length + '개 반에 발송 요청' }}
@@ -74,7 +74,6 @@ import { computed, ref, watch, onUnmounted } from 'vue';
 import { addDoc, collection, limit, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../api/firebase';
 import { useChurchStore } from '../stores/churchStore';
-import { isSunday, seoulDate } from '../utils/sundays';
 
 const church = useChurchStore();
 const selected = ref([]), title = ref('출석부 제출 안내'), body = ref('');
@@ -87,7 +86,6 @@ const stop = onSnapshot(query(jobs,orderBy('createdAt','desc'),limit(10)), snaps
 },()=>{historyError.value=true;});
 onUnmounted(()=>{ clearInterval(timer); stop(); });
 const blocked = computed(()=>{
-  if (!isSunday(seoulDate(now.value))) return '일요일에만 발송할 수 있습니다.';
   if (!church.years.some(y=>y.isCurrent && y.id===church.currentYear)) return '활성 연도를 선택해 주세요.';
   return '';
 });
@@ -106,7 +104,7 @@ function status(job) {
   if (job.status==='done') return '기기 접수 '+job.accepted+'건 · 실패 '+job.failed+'건 · 등록 기기 없는 반 '+job.missing+'개';
   if (job.status==='expired') return '만료';
   if (job.status==='sending') return '발송 처리 중';
-  if (job.createdAt && (now.value-job.createdAt.toMillis()>=3600000 || seoulDate(now.value)!==seoulDate(job.createdAt.toDate()))) return '만료';
+  if (job.createdAt && now.value-job.createdAt.toMillis()>=3600000) return '만료';
   return '발송 대기';
 }
 async function send() {

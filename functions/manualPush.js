@@ -1,12 +1,9 @@
-import { isSunday, seoulDate } from '../src/utils/sundays.js';
 import { validEndpoint } from './pushEndpoint.js';
 
 export function manualTTL(createdAt, now) {
-  const date = seoulDate(now);
-  if (!isSunday(date) || createdAt > now.getTime() || !Number.isFinite(createdAt) ||
-      seoulDate(new Date(createdAt)) !== date) return 0;
-  const end = Math.min(createdAt + 3600000, Date.parse(date+'T00:00:00+09:00') + 86400000);
-  return Math.max(0, Math.floor((end - now.getTime()) / 1000));
+  const age = now.getTime() - createdAt;
+  if (!Number.isFinite(createdAt) || !Number.isFinite(age) || age < 0) return 0;
+  return Math.max(0, Math.floor((3600000 - age) / 1000));
 }
 
 export function manualRecipients(job, groups, devices) {

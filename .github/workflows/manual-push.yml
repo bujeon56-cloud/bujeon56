@@ -1,11 +1,9 @@
-name: Sunday manual push
+name: Manual push
 on:
   schedule:
-    # Korean Sunday, every five minutes
-    - cron: '2-59/5 15-23 * * 6'
-    - cron: '2-59/5 0-14 * * 0'
+    - cron: '2-59/5 * * * *'
 concurrency:
-  group: sunday-manual-push
+  group: manual-push
   cancel-in-progress: false
 
 permissions:
