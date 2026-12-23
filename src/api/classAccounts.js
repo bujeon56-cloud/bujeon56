@@ -1,15 +1,23 @@
 import { auth, db, doc, runTransaction, createStaffAccount } from './firebase';
 import { groupNumber } from '../utils/groupOrder.js';
+import { classesForYear, classAccountIssue } from '../utils/classAccounts.js';
 
 export function classProvisioner(groups, users) {
   return {
     async provision(row) {
-      const group = groups.find(g => g.id === row.id && String(g.year) === row.year)
-        || (row.newGroup && groups.find(g => String(g.year) === row.year && g.departmentId === row.departmentId && groupNumber(g) === row.order));
+      const expected = classesForYear([row], row.year)[0];
+      if (row.code !== expected.code || row.email !== expected.email) {
+        throw new Error('목장 아이디와 등록 연도가 다릅니다.');
+      }
+      const group = groups.find(g => g.id === row.id && String(g.year) === row.year);
       if (!group && !row.newGroup) throw new Error('목장 정보가 변경되었습니다. 창을 닫고 다시 준비해주세요.');
+      if (group && (group.departmentId !== row.departmentId || groupNumber(group) !== row.order)) {
+        throw new Error('목장 부서나 번호가 변경되었습니다. 다시 열어주세요.');
+      }
       if (group?.teacherId) {
         const existing = users.find(user => user.id === group.teacherId);
-        if (!existing) throw new Error(`${row.departmentName} ${row.name}: 배정된 교사 정보를 확인해주세요.`);
+        const issue = classAccountIssue({...row,teacherId:group.teacherId}, existing, groups);
+        if (issue || existing.email?.toLowerCase() !== row.email) throw new Error(row.code + ' 배정된 교사 정보를 확인해주세요.');
         return 'existing';
       }
       const groupId = group?.id || row.id;
@@ -18,6 +26,10 @@ export function classProvisioner(groups, users) {
       async function assign(uid, name, profile, mergeProfile = false) {
         const assignment = { teacherId: uid, teacherName: name };
         await runTransaction(db, async transaction => {
+          const year = await transaction.get(doc(db, 'years', row.year));
+          if (!year.exists() || year.data().isCurrent !== true) {
+            throw new Error('등록 연도가 활성 연도와 다릅니다. 설정을 확인해주세요.');
+          }
           const snapshot = await transaction.get(groupRef);
           if (snapshot.exists()) {
             const current = snapshot.data();
@@ -27,7 +39,17 @@ export function classProvisioner(groups, users) {
           } else if (group) {
             throw new Error('목장 정보가 변경되었습니다. 다시 시도해주세요.');
           }
-          transaction.set(doc(db, 'users', uid), profile, { merge: mergeProfile });
+          const userRef = doc(db, 'users', uid);
+          if (mergeProfile) {
+            const user = (await transaction.get(userRef)).data();
+            if (!user || user.role !== 'teacher' || user.email?.toLowerCase() !== row.email ||
+                user.name !== name || (user.year && String(user.year) !== row.year) ||
+                (user.loginCode && String(user.loginCode) !== row.code)) {
+              throw new Error(row.code + ' 계정 정보가 변경되었습니다. 다시 열어주세요.');
+            }
+            profile.removedYears = (user.removedYears || []).filter(year => String(year) !== row.year);
+          }
+          transaction.set(userRef, profile, { merge: mergeProfile });
           transaction.set(groupRef, snapshot.exists() ? assignment : { ...groupData, ...assignment }, { merge: true });
         });
         if (group) Object.assign(group, assignment);
@@ -35,10 +57,12 @@ export function classProvisioner(groups, users) {
       }
       const existingAccount = users.find(user => user.email?.toLowerCase() === row.email);
       if (existingAccount) {
-        if (existingAccount.role !== 'teacher') throw new Error('같은 아이디의 관리자 계정이 있어 생성하지 않았습니다.');
-        const removedYears=(existingAccount.removedYears || []).filter(year=>String(year)!==row.year);
-        await assign(existingAccount.id, existingAccount.name, { removedYears }, true);
-        existingAccount.removedYears=removedYears;
+        const issue = classAccountIssue(row,existingAccount,groups);
+        if (issue) throw new Error(issue);
+        if (existingAccount.id !== row.reuseId || existingAccount.name !== row.teacherName) throw new Error('기존 계정을 다시 확인해주세요.');
+        const profile = {year:row.year,groupId,groupName:row.departmentName+' '+row.name,departmentId:row.departmentId};
+        await assign(existingAccount.id, existingAccount.name, profile, true);
+        Object.assign(existingAccount,profile);
         return 'existing';
       }
       if (!auth.currentUser) throw new Error('관리자로 다시 로그인해주세요.');

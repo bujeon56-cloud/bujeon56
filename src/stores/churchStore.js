@@ -24,7 +24,7 @@ export const useChurchStore = defineStore('church', {
   }),
 
   getters: {
-    currentTeachers: state => teachersForYear(state.teachers, state.groups, state.currentYear),
+    currentTeachers: state => teachersForYear(state.teachers, state.groups, state.currentYear, { useAssignmentName: true }),
     // Current year's groups
     currentGroups: (state) => {
       return state.groups.filter(g => g.year === state.currentYear).sort(compareGroups);
@@ -171,11 +171,23 @@ export const useChurchStore = defineStore('church', {
         createdAt: new Date().toISOString()
       };
 
-      // Check the database too: another administrator may have created this year.
+      // Copy only the class structure. Account and assignment fields belong to the source year.
+      const copies = copyPreviousSettings ? this.groups.filter(g => g.year === sourceYear)
+        .map(({departmentId, departmentName, name, order}, index) => ({
+          id: departmentId + '_' + yearId + '_copy' + (index + 1),
+          year: yearId, departmentId, departmentName: departmentName || (departmentId === 'part1' ? '1부' : '2부'),
+          name, order: order ?? index + 1, teacherId: null, teacherName: '미배정'
+        })) : [];
       await runTransaction(db, async transaction => {
         const target = doc(db, 'years', yearId);
         const existing = await transaction.get(target);
         if (existing.exists()) throw new Error('이미 존재하는 연도입니다.');
+        const source = await transaction.get(doc(db, 'years', sourceYear));
+        if (!source.exists() || !source.data().isCurrent) throw new Error('활성 연도가 변경되었습니다. 새로고침 후 다시 시도해주세요.');
+        const refs = copies.map(group => doc(db, 'groups', group.id));
+        const snapshots = await Promise.all(refs.map(ref => transaction.get(ref)));
+        if (snapshots.some(snapshot => snapshot.exists())) throw new Error('새 연도의 목장 정보가 이미 존재합니다.');
+        copies.forEach((group, index) => transaction.set(refs[index], group));
         for (const y of this.years) {
           if (y.isCurrent) transaction.set(doc(db, 'years', String(y.id)), {isCurrent:false}, {merge:true});
         }
@@ -185,23 +197,7 @@ export const useChurchStore = defineStore('church', {
       this.years.unshift(yearObj);
       this.currentYear = yearId;
 
-      // Copy groups from previous year if requested
-      if (copyPreviousSettings) {
-        const sourceGroups = this.groups.filter(g => g.year === sourceYear);
-
-        for (const g of sourceGroups) {
-          const newGroupId = `${g.id}_${yearId}`;
-          const newGroup = {
-            ...g,
-            id: newGroupId,
-            year: yearId,
-            teacherId: null, // Teachers reset for new year assignment
-            teacherName: '미배정'
-          };
-          await DBService.set('groups', newGroupId, newGroup);
-          this.groups.push(newGroup);
-        }
-      }
+      this.groups.push(...copies);
 
       return yearObj;
     },
@@ -243,6 +239,7 @@ export const useChurchStore = defineStore('church', {
 
     // --- Groups (목장) Management ---
     async addGroup({ departmentId, name, order, teacherId = null, teacherName = '미배정' }) {
+      if (teacherId && !this.currentTeachers.some(t => t.id === teacherId)) throw new Error('선택한 연도의 선생님만 배정할 수 있습니다.');
       const deptName = departmentId === 'part1' ? '1부' : '2부';
       const count = this.groups.filter(g => g.departmentId === departmentId && g.year === this.currentYear).length;
       const calculatedOrder = order || count + 1;
@@ -265,6 +262,8 @@ export const useChurchStore = defineStore('church', {
     },
 
     async updateGroup(id, updates) {
+      if (!this.currentGroups.some(g => g.id === id)) throw new Error('선택한 연도의 목장을 확인해주세요.');
+      if (updates.teacherId && !this.currentTeachers.some(t => t.id === updates.teacherId)) throw new Error('선택한 연도의 선생님만 배정할 수 있습니다.');
       await DBService.set('groups', id, updates);
       const idx = this.groups.findIndex(g => g.id === id);
       if (idx >= 0) {
@@ -352,10 +351,13 @@ export const useChurchStore = defineStore('church', {
     // --- Teacher Management ---
     async addTeacher(teacherData) {
       const { password, ...profile } = teacherData;
+      const year = this.currentYear;
+      if (profile.groupId && !this.currentGroups.some(g => g.id === profile.groupId)) throw new Error('등록 연도와 목장이 다릅니다.');
       if (!profile.email || !password || password.length < 6) throw new Error('이메일과 6자 이상의 비밀번호가 필요합니다.');
       let newTeacher;
       await createStaffAccount(profile.email.trim(), password, async id => {
-        newTeacher = { ...profile, year: this.currentYear, id, role: profile.role || 'teacher', createdAt: new Date().toISOString() };
+        if (this.currentYear !== year) throw new Error('등록 연도가 변경되었습니다.');
+        newTeacher = { ...profile, year, id, role: profile.role || 'teacher', createdAt: new Date().toISOString() };
         await DBService.set('users', id, newTeacher);
       });
       this.teachers.push(newTeacher);
@@ -364,12 +366,30 @@ export const useChurchStore = defineStore('church', {
     },
 
     async updateTeacher(id, updates) {
+      if (updates.groupId && (!this.currentGroups.some(g => g.id === updates.groupId) || !this.currentTeachers.some(t => t.id === id))) {
+        throw new Error('선생님과 목장의 연도가 다릅니다.');
+      }
       const { password, ...safeUpdates } = updates;
       const previous = this.teachers.find(t => t.id === id);
       if (isProtectedAccount({ ...previous, id })) throw new Error('보호된 관리자 계정은 수정할 수 없습니다.');
       if (id === auth.currentUser?.uid && safeUpdates.role && safeUpdates.role !== previous?.role) throw new Error('현재 로그인한 관리자 역할은 변경할 수 없습니다.');
       if (safeUpdates.email && previous?.email !== safeUpdates.email) throw new Error('이메일 변경은 Firebase Authentication 콘솔에서 처리해주세요.');
       updates = safeUpdates;
+      const assigned = this.getTeacherGroup(id);
+      if (assigned && assigned.id === updates.groupId && updates.name && assigned.teacherName !== updates.name) {
+        const groupRef = doc(db, 'groups', assigned.id);
+        await runTransaction(db, async transaction => {
+          const group = (await transaction.get(groupRef)).data();
+          if (group?.teacherId !== id || group.year !== assigned.year) {
+            throw new Error('담당 목장이 변경되었습니다. 새로고침 후 다시 시도해주세요.');
+          }
+          transaction.update(doc(db, 'users', id), updates);
+          transaction.update(groupRef, { teacherName: updates.name });
+        });
+        Object.assign(previous, updates);
+        assigned.teacherName = updates.name;
+        return;
+      }
       await DBService.set('users', id, updates);
       const idx = this.teachers.findIndex(t => t.id === id);
       if (idx >= 0) {

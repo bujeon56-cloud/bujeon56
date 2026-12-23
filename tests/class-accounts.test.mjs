@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {groupNumber} from '../src/utils/groupOrder.js';
+import {classAccountIssue,validateRosterBatch} from '../src/utils/classAccounts.js';
 import {classes2026,classesForYear,classLoginEmail,initialPassword,credentialCsv,provisionClasses,parseTeacherRoster} from '../src/utils/classAccounts.js';
 
 test('year preparation uses only that year and its actual classes in numeric order',()=>{
@@ -103,7 +104,7 @@ test('registering a new group writes its teacher and group together and preserve
  const source = (await readFile('src/api/classAccounts.js','utf8')).replace(/^import .*\r?\n/gm,'').replace('export function','function');
  const groups = [], users = [], persisted = new Map();
  let rejectCommit = true;
- const provisioner = new Function('auth','db','doc','runTransaction','createStaffAccount','groupNumber',
+ const provisioner = new Function('auth','db','doc','runTransaction','createStaffAccount','groupNumber','classesForYear','classAccountIssue',
    `${source}\nreturn classProvisioner;`)(
    {currentUser:{uid:'admin'}}, {}, (_,collection,id)=>`${collection}/${id}`,
    async (_, callback) => {
@@ -114,20 +115,101 @@ test('registering a new group writes its teacher and group together and preserve
      });
      if (rejectCommit) throw new Error('저장 실패');
      for (const [ref,data] of writes) persisted.set(ref,data);
-   }, async (_, __, saveProfile)=>saveProfile('new-teacher'), groupNumber,
+   }, async (_, __, saveProfile)=>saveProfile('new-teacher'), groupNumber,classesForYear,classAccountIssue,
  );
  const row = {id:'part1_2027_g2',year:'2027',departmentId:'part1',departmentName:'1부',
    name:'2목장',order:2,code:'270102',email:classLoginEmail('270102'),teacherName:'샘플',password:'270102',newGroup:true};
+ await assert.rejects(provisioner(groups,users).provision({...row,code:'260102'}),/등록 연도/);
+ await assert.rejects(provisioner(groups,[{email:row.email,role:'teacher',year:'2026'}]).provision(row),/기존 계정/);
+ persisted.set('years/2027',{isCurrent:false});
+ await assert.rejects(provisioner(groups,users).provision(row),/활성 연도/);
+ persisted.set('years/2027',{isCurrent:true});
  await assert.rejects(provisioner(groups,users).provision(row),/저장 실패/);
- assert.equal(persisted.size,0);
+ assert.equal(persisted.size,1);
  assert.deepEqual(groups,[]);
  assert.deepEqual(users,[]);
  rejectCommit = false;
  assert.equal(await provisioner(groups,users).provision(row),'created');
  assert.equal(persisted.get('groups/part1_2027_g2').teacherId,'new-teacher');
  assert.equal(persisted.get('users/new-teacher').groupId,'part1_2027_g2');
+ assert.equal(persisted.get('users/new-teacher').year,'2027');
+ assert.equal(persisted.get('groups/part1_2027_g2').year,'2027');
  assert.equal(groups.length,1);
  assert.equal(users.length,1);
+ const previous=structuredClone(persisted.get('groups/part1_2027_g2'));
+ const next={...row,id:'part1_2028_copy2',year:'2028',newGroup:false,code:'280102',email:classLoginEmail('280102')};
+ const stale={...next,teacherId:'new-teacher'};
+ await assert.rejects(provisioner([...groups,stale],users).provision(next),/배정된 교사/);
+ const copy={...next,teacherId:null};
+ persisted.set('years/2028',{isCurrent:true});
+ persisted.set('groups/'+copy.id,copy);
+ groups.push(copy);
+ const reuse={id:'2028-account',role:'teacher',year:'2028',name:next.teacherName,email:next.email,loginCode:next.code,removedYears:['2027','2028']};
+ users.push(reuse);
+ persisted.set('users/'+reuse.id,reuse);
+ next.reuseId=reuse.id;
+ const service=provisioner(groups,users);
+ persisted.set('users/'+reuse.id,{...reuse,year:'2027'});
+ await assert.rejects(service.provision(next),/계정 정보/);
+ assert.equal(copy.teacherId,null);
+ persisted.set('users/'+reuse.id,reuse);
+ assert.equal(await service.provision(next),'existing');
+ assert.equal(copy.teacherId,reuse.id);
+ assert.deepEqual(reuse.removedYears,['2027']);
+ assert.equal(reuse.groupId,copy.id);
+ assert.deepEqual(persisted.get('groups/part1_2027_g2'),previous);
+});
+
+test('a 2028 batch checks every row before registration and isolates identical numbers across years',async()=>{
+ const years=['2026','2027','2028'].map(id=>({id,isCurrent:id==='2028'}));
+ const groups=years.flatMap(({id:year})=>['part1','part2'].flatMap(departmentId=>
+   Array.from({length:12},(_,i)=>({year,departmentId,id:departmentId+'_'+year+'_g'+(i+1),name:(i+1)+'목장',order:i+1,teacherId:year==='2028'?null:'old'}))));
+ const rows=classesForYear(groups,'2028');
+ assert.equal(rows.length,24);
+ assert.equal(rows[0].code,'280101');
+ assert.equal(rows.at(-1).code,'280212');
+ const check=(batch,users=[],active=years)=>validateRosterBatch(batch,groups,users,active,'2028');
+ check(rows);
+ assert.throws(()=>check([...rows,rows[0]]),/아이디/);
+ assert.throws(()=>check([...rows.slice(0,-1),{...rows.at(-1),email:classLoginEmail('270212')}]),/아이디/);
+ assert.throws(()=>check(rows,[],[...years,{id:'2029',isCurrent:true}]),/활성 연도/);
+ assert.throws(()=>check(rows,[{role:'teacher',year:'2027',email:rows[0].email}]),/기존 계정/);
+ groups.at(-1).teacherId='old';
+ assert.throws(()=>check(rows),/280212/);
+ groups.at(-1).teacherId=null;
+ const prior=structuredClone(groups.filter(g=>g.year!=='2028'));
+ const users=[];
+ const docs=new Map(groups.map(g=>['groups/'+g.id,{...g}]));
+ const active={isCurrent:true};
+ docs.set('years/2028',active);
+ const src=(await readFile('src/api/classAccounts.js','utf8')).replace(/^import .*\r?\n/gm,'').replace('export function','function');
+ const factory=new Function('auth','db','doc','runTransaction','createStaffAccount','groupNumber','classesForYear','classAccountIssue',
+   src+'\nreturn classProvisioner;')({currentUser:{uid:'admin'}},{},(_,c,id)=>c+'/'+id,async(_,fn)=>{
+     await fn({
+       get:async key=>({exists:()=>docs.has(key),data:()=>docs.get(key)}),
+       set:(key,value)=>docs.set(key,{...docs.get(key),...value}),
+     });
+   },async(email,password,save)=>save(email.split('@')[0]),groupNumber,classesForYear,classAccountIssue);
+ const service=factory(groups,users);
+ const report=(code,status)=>{rows.find(r=>r.code===code).status=status;};
+ for(const row of rows)row.teacherName='담당'+row.code;
+ await provisionClasses(rows,service,(code,status)=>{
+   report(code,status);
+   if(code==='280106' && status==='created')active.isCurrent=false;
+ });
+ assert.equal(users.length,6);
+ assert.equal(rows[6].status,'failed');
+ assert.equal(docs.has('users/280107'),false);
+ active.isCurrent=true;
+ check(rows.slice(6),users);
+ await provisionClasses(rows,service,report);
+ assert.equal(users.length,24);
+ for(const row of rows){
+   assert.equal(docs.get('groups/'+row.id).teacherId,row.code);
+   assert.equal(docs.get('users/'+row.code).year,'2028');
+   assert.equal(docs.get('users/'+row.code).groupId,row.id);
+ }
+ for(const g of prior)assert.deepEqual(docs.get('groups/'+g.id),g);
 });
 
 test('administrator alias resolves to a separate Auth account without changing email login',()=>{

@@ -31,6 +31,43 @@ export function classesForYear(groups, year) {
   });
 }
 
+export function classAccountIssue(row, account, groups) {
+  if (!account) return row.teacherId ? '배정된 계정을 찾을 수 없습니다.' : '';
+  const code = String(account.loginCode || account.email?.match(/^(\d{6})@accounts\.bujeon56\.invalid$/i)?.[1] || '');
+  if (account.role !== 'teacher' || (account.year && String(account.year) !== row.year) ||
+      (code && code !== row.code) || (code && account.email && account.email.toLowerCase() !== row.email)) {
+    return '기존 계정의 연도 또는 아이디가 다릅니다. 목장 관리에서 배정을 확인해주세요.';
+  }
+  if (groups.some(g => g.id !== row.id && g.teacherId === account.id && String(g.year) === row.year)) {
+    return '같은 연도에 이미 다른 목장을 담당하는 계정입니다.';
+  }
+  return '';
+}
+
+export function validateRosterBatch(rows, groups, users, years, year) {
+  const active = years.filter(y => y.isCurrent);
+  if (active.length !== 1 || String(active[0].id) !== year) throw new Error('설정에서 활성 연도를 확인해주세요.');
+  const current = classesForYear(groups, year);
+  const codes = new Set();
+  for (const row of rows) {
+    const expected = classesForYear([row], year)[0];
+    if (!expected || expected.code !== row.code || expected.email !== row.email || codes.has(row.code)) {
+      throw new Error('등록 연도와 목장 아이디를 확인해주세요. ' + row.code);
+    }
+    codes.add(row.code);
+    const group = current.find(g => g.code === row.code);
+    if (group ? group.id !== row.id || group.teacherId : !row.newGroup || groups.some(g => g.id === row.id)) {
+      throw new Error(row.code + ' 목장 또는 배정이 변경됐습니다. 다시 열어주세요.');
+    }
+    const account = users.find(u => u.email?.toLowerCase() === row.email);
+    const issue = classAccountIssue(row, account, groups);
+    if (issue) throw new Error(row.code + ' ' + issue);
+    if ((account?.id || null) !== (row.reuseId || null) || (account && account.name !== row.teacherName)) {
+      throw new Error(row.code + ' 계정 정보가 변경됐습니다. 다시 열어주세요.');
+    }
+  }
+}
+
 export function initialPassword(code) {
   if (!/^\d{6}$/.test(code)) throw new Error('목장 아이디는 6자리여야 합니다.');
   return `@${code}#`;

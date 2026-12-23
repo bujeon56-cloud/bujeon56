@@ -68,7 +68,7 @@
               <div>
                 <h4 class="font-bold text-sm text-slate-900">{{ group.name }}</h4>
                 <div class="text-[11px] text-slate-400 font-medium">
-                  {{ group.departmentName }}
+                  {{ group.year }}년 · {{ group.departmentName }}
                 </div>
               </div>
             </div>
@@ -96,6 +96,13 @@
             <div class="flex items-center justify-between text-slate-600">
               <span class="text-slate-400">담당 선생님:</span>
               <span class="font-bold text-slate-800">{{ getFormattedTeacherName(group.teacherName) }}</span>
+            </div>
+            <div v-if="teacherCodes.get(group.teacherId)" class="flex justify-between">
+              <span class="text-slate-500">목장 아이디</span>
+              <span :class="teacherCodes.get(group.teacherId).startsWith(group.year.slice(2)) ? 'text-slate-700' : 'font-bold text-rose-700'">
+                {{ teacherCodes.get(group.teacherId) }}
+                <template v-if="!teacherCodes.get(group.teacherId).startsWith(group.year.slice(2))"> · 연도 확인 필요</template>
+              </span>
             </div>
             <div class="flex items-center justify-between text-slate-600">
               <span class="text-slate-400">등록 학생 수:</span>
@@ -185,7 +192,8 @@
             class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white cursor-pointer"
           >
             <option :value="null">미배정</option>
-            <option v-for="t in church.teachers.filter(u => u.role !== 'admin')" :key="t.id" :value="t.id">
+            <option v-for="t in church.currentTeachers" :key="t.id" :value="t.id"
+              :disabled="teacherCodes.has(t.id) && !teacherCodes.get(t.id).startsWith(church.currentYear.slice(2))">
               {{ getFormattedTeacherName(t.name) }} (ID: {{ t.username || t.email }})
             </option>
           </select>
@@ -256,6 +264,10 @@ const getFormattedTeacherName = (name) => {
   return formatTeacherName(name);
 };
 
+const teacherCodes = computed(() => new Map(church.teachers
+  .filter(t => /^\d{6}$/.test(t.loginCode))
+  .map(t => [t.id, String(t.loginCode)])));
+
 const filteredGroups = computed(() => {
   return activeDept.value === 'part1' ? church.part1Groups : church.part2Groups;
 });
@@ -297,7 +309,7 @@ const onTeacherSelectChange = (e) => {
     form.value.teacherId = null;
     form.value.teacherName = '미배정';
   } else {
-    const t = church.teachers.find(u => u.id === selectedId);
+    const t = church.currentTeachers.find(u => u.id === selectedId);
     if (t) {
       form.value.teacherId = t.id;
       form.value.teacherName = getFormattedTeacherName(t.name);

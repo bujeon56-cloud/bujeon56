@@ -7,6 +7,34 @@ import {isPastYear} from '../src/utils/sundays.js';
 const teachers=[{id:'admin',role:'admin'},{id:'shared',role:'teacher'},{id:'old',role:'teacher',year:'2025'},{id:'unassigned',role:'teacher',year:'2026'},{id:'class',role:'teacher',loginCode:'260208'}];
 const groups=[{id:'a',year:'2025',teacherId:'shared'},{id:'b',year:'2026',teacherId:'shared'}];
 
+test('switching years displays the assigned name without mutating the account or removal target',()=>{
+ const staff=[
+   {id:'old',loginCode:'260106',name:'최근 이름'},
+   {id:'new',loginCode:'270106',name:'최근 이름'},
+   {id:'shared',name:'공용 계정'},
+   {id:'free',year:'2026',name:'배정 대기'},
+ ];
+ const classes=[
+   {year:'2026',teacherId:'old',order:6,teacherName:'이전 담당'},
+   {year:'2027',teacherId:'new',order:6,teacherName:'최근 이름'},
+   {year:'2026',teacherId:'shared',order:7,teacherName:'첫해 담당'},
+   {year:'2027',teacherId:'shared',order:7,teacherName:'다음해 담당'}
+ ];
+ const names=year=>teachersForYear(staff,classes,year,{useAssignmentName:true}).map(t=>t.name);
+ assert.deepEqual(names('2026'),['이전 담당','첫해 담당','배정 대기']);
+ assert.deepEqual(names('2027'),['최근 이름','다음해 담당']);
+ assert.deepEqual(names('2026'),['이전 담당','첫해 담당','배정 대기']);
+ assert.equal(staff[0].name,'최근 이름');
+ assert.equal(yearRemovalPlan(staff,classes,'2026',['old'],'admin')[0].teacher,staff[0]);
+});
+
+test('a stale 2027 assignment cannot bring 2026 teachers into the roster',()=>{
+ const staff=[{id:'a',loginCode:'260101'},{id:'b',year:'2026'},{id:'c',loginCode:'270101'}];
+ const stale=staff.slice(0,2).map(t=>({year:'2027',teacherId:t.id}));
+ assert.deepEqual(teachersForYear(staff,stale,'2027').map(t=>t.id),['c']);
+ assert.deepEqual(teachersForYear(staff,stale,'2026').map(t=>t.id),['a','b']);
+});
+
 test('activating an existing year is persisted and applied to the next teacher login', async () => {
  const source = await readFile('src/stores/churchStore.js', 'utf8');
  const activateBody = source.match(/async activateYear\(yearId, password\) \{([\s\S]*?)\n    \},/)[1];
@@ -112,8 +140,8 @@ test('teacher removal requires the current administrator password and the same s
 test('year creation rejects local and database duplicates before writing or changing selected year',async()=>{
  const source=await readFile('src/stores/churchStore.js','utf8');
  const body=source.match(/async addNewYear\(newYear, copyPreviousSettings = false\) \{([\s\S]*?)\n    \},/)[1];
- const remote=new Set(['2027']),writes=[];
- const transaction={get:async id=>({exists:()=>remote.has(id)}),set:(...args)=>writes.push(args)};
+ const remote=new Set(['2026','2027']),writes=[];
+ const transaction={get:async id=>({exists:()=>remote.has(id),data:()=>({isCurrent:id==='2026'})}),set:(...args)=>writes.push(args)};
  const add=new Function('db','doc','runTransaction',`return async function(newYear,copyPreviousSettings=false){${body}}`)({},(_db,_collection,id)=>id,async(_db,fn)=>fn(transaction));
  const state={years:[{id:2026,isCurrent:true}],currentYear:'2026',groups:[]};
  await assert.rejects(add.call(state,'2026'),/이미 존재/);
@@ -125,6 +153,29 @@ test('year creation rejects local and database duplicates before writing or chan
  assert.deepEqual(writes.map(w=>w[0]),['2026','2028']);
  await assert.rejects(add.call(state,'2028'),/이미 존재/);
  assert.equal(writes.length,2);
+});
+test('2028 copies only class structure in the same transaction as year activation',async()=>{
+ const source=await readFile('src/stores/churchStore.js','utf8');
+ const body=source.match(/async addNewYear\(newYear, copyPreviousSettings = false\) \{([\s\S]*?)\n    \},/)[1];
+ const writes=new Map();
+ let active=false;
+ const tx={get:async ref=>({exists:()=>ref==='years/2027',data:()=>({isCurrent:active})}),set:(ref,data)=>writes.set(ref,data)};
+ const add=new Function('db','doc','runTransaction',`return async function(newYear,copyPreviousSettings=false){${body}}`)({},(_,c,id)=>c+'/'+id,(_,fn)=>fn(tx));
+ const old={id:'part1_2026_g1_2027',year:'2027',departmentId:'part1',name:'1목장',order:1,teacherId:'old',teacherName:'이전',loginCode:'270101',email:'old'};
+ const state={years:[{id:'2027',isCurrent:true}],currentYear:'2027',groups:[old]};
+ await assert.rejects(add.call(state,'2028',true),/활성 연도/);
+ assert.equal(writes.size,0);
+ active=true;
+ await add.call(state,'2028',true);
+ const copy=state.groups[1];
+ assert.equal(writes.get('groups/'+copy.id),copy);
+ assert.equal(copy.year,'2028');
+ assert.equal(copy.teacherId,null);
+ assert.equal(copy.teacherName,'미배정');
+ assert.equal(copy.loginCode,undefined);
+ assert.equal(copy.email,undefined);
+ assert.equal(old.teacherId,'old');
+ assert.equal(writes.size,3);
 });
 test('year list includes assigned, unassigned and legacy class accounts but excludes other years',()=>{
  assert.deepEqual(teachersForYear(teachers,groups,'2026').map(t=>t.id),['shared','unassigned','class']);

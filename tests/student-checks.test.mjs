@@ -245,5 +245,10 @@ test('attendance changes preserve records across pending saves, failures and gro
  await store.setCheck('2026', 'g1', failed.studentId, failed.checkItemId, failed.value);
  assert.equal(store.records.s.qt, 4);
  assert.equal(store.failedChecks.length, 0);
+ await store.setCheck('2026', 'g1', 's', 'absenceReason', '  가족 여행  ');
+ assert.equal(store.records.s.absenceReason, '가족 여행');
+ assert.equal(store.records.s.qt, 4);
+ await store.setCheck('2026', 'g1', 's', 'absenceReason', ' ');
+ assert.equal(store.records.s.absenceReason, '');
  t.mock.timers.tick(2000);delete globalThis.__resetAction;
 });

@@ -56,6 +56,7 @@ export default {
   ],
   theme: {
     extend: {
+      borderWidth: { DEFAULT: '2px', 2: '3px' },
       backgroundColor: themeColors('surface'),
       gradientColorStops: themeColors('surface'),
       textColor: themeColors('ink'),

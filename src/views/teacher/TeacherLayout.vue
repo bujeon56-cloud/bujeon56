@@ -7,18 +7,18 @@
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
           <span class="h-2 w-2 shrink-0 rounded-full bg-emerald-400" aria-hidden="true"></span>
-          <div class="flex min-w-0 flex-col gap-0.5 lg:flex-row lg:items-baseline lg:gap-2">
-            <h2 class="min-w-0 truncate text-sm font-bold tracking-tight text-slate-900 sm:text-base">
+          <div class="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
+            <h2 class="shrink-0 text-sm font-bold tracking-tight text-slate-900 md:text-base">
               {{ currentGroupName }} 출석부
             </h2>
             <p class="min-w-0 truncate text-[11px] font-medium text-slate-500" :title="auth.userName">
-              담당 : {{ auth.userName }}
+              담당: {{ auth.userName }}
             </p>
           </div>
         </div>
 
         <!-- Navigation Tabs (Tablet & Desktop) -->
-        <div class="hidden shrink-0 items-center gap-1 rounded-2xl bg-slate-100 p-1 sm:flex">
+        <div class="hidden shrink-0 items-center gap-1 rounded-2xl bg-slate-100 p-1 sm:flex sm:max-md:[&>a]:px-2">
           <router-link 
             to="/teacher/attendance" 
             class="px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition flex items-center gap-1.5"

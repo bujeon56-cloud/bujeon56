@@ -1,7 +1,15 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {isSunday,sundaysInYear,sundayForYear,recentSunday} from '../src/utils/sundays.js';
+import {isSunday,sundaysInYear,sundayForYear,recentSunday,attendanceDateInYear} from '../src/utils/sundays.js';
+test('teacher calendar and week buttons stay inside the selected year',()=>{
+ for(const date of ['2026-12-31','2028-01-01','2027-02-29',''])assert.equal(attendanceDateInYear('2027',date),'');
+ for(const date of ['2027-01-01','2027-12-31'])assert.equal(attendanceDateInYear('2027',date),date);
+ assert.equal(attendanceDateInYear('2027','2027-01-03',-7),'');
+ assert.equal(attendanceDateInYear('2027','2027-12-26',7),'');
+ assert.equal(attendanceDateInYear('2027','2027-01-10',-7),'2027-01-03');
+ assert.equal(attendanceDateInYear('2028','2028-02-22',7),'2028-02-29');
+});
 test('date choices contain only valid Sundays in the selected year, including leap years',()=>{
  for(const year of ['2026','2028','2023']){
   const dates=sundaysInYear(year);assert.ok(dates.length>=52&&dates.length<=53);assert.ok(dates.every(date=>date.startsWith(year)&&isSunday(date)));

@@ -5,8 +5,9 @@
       <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
         <!-- Prev Week Button -->
         <button
-          @click="changeSunday(-7)"
-          class="w-11 h-11 sm:w-10 sm:h-10 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 transition flex items-center justify-center flex-shrink-0"
+          :disabled="!previousWeek"
+          @click="selectDate(previousWeek)"
+          class="disabled:cursor-not-allowed disabled:opacity-35 w-11 h-11 sm:w-10 sm:h-10 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 transition flex items-center justify-center flex-shrink-0"
           title="지난 주"
           aria-label="지난 주"
         >
@@ -22,6 +23,8 @@
               class="attendance-date-input absolute inset-0 h-full w-full cursor-pointer opacity-0"
               type="date"
               aria-label="출석부 날짜"
+              :min="church.currentYear + '-01-01'"
+              :max="church.currentYear + '-12-31'"
               :value="attendanceStore.selectedDate"
               @click="$event.target.showPicker?.()"
               @change="onDateSelect"
@@ -31,8 +34,9 @@
 
         <!-- Next Week Button -->
         <button
-          @click="changeSunday(7)"
-          class="w-11 h-11 sm:w-10 sm:h-10 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 transition flex items-center justify-center flex-shrink-0"
+          :disabled="!nextWeek"
+          @click="selectDate(nextWeek)"
+          class="disabled:cursor-not-allowed disabled:opacity-35 w-11 h-11 sm:w-10 sm:h-10 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 transition flex items-center justify-center flex-shrink-0"
           title="다음 주"
           aria-label="다음 주"
         >
@@ -98,7 +102,7 @@
       <VBtn
         @click="markAllAttendance(true)"
         :disabled="attendanceStore.loading || attendanceStore.saveStatus === 'saving'"
-        variant="tonal" height="42" class="min-w-0 flex-1 !text-blue-700"
+        variant="tonal" height="42" class="min-w-0 flex-1 !border !border-solid !border-current !text-blue-700"
       >
         <template #prepend><CheckCircle2 class="h-4 w-4" aria-hidden="true" /></template>
         <span>학생 전원 출석 체크</span>
@@ -138,13 +142,16 @@
     </div>
 
     <section v-if="attendanceStore.failedChecks.length" aria-label="저장하지 못한 체크" class="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-3">
-      <h3 role="alert" class="font-bold text-rose-900">저장하지 못한 체크가 있습니다</h3>
+      <h3 role="alert" class="font-bold text-rose-900">저장하지 못한 항목이 있습니다</h3>
       <ul class="space-y-2">
         <li v-for="failure in attendanceStore.failedChecks" :key="failure.key" class="flex flex-wrap items-center gap-2 text-xs">
           <span class="mr-auto font-medium text-rose-900">
             {{ groupStudents.find(student => student.id === failure.studentId)?.name || '학생' }} ·
-            {{ church.checkItems.find(item => item.id === failure.checkItemId)?.label || failure.checkItemId }}
-            ({{ typeof failure.value === 'number' ? failure.value + '일' : failure.value ? '체크' : '체크 해제' }})
+            <span v-if="failure.checkItemId === 'absenceReason'" class="break-all">결석 사유 ({{ failure.value || '삭제' }})</span>
+            <template v-else>
+              {{ church.checkItems.find(item => item.id === failure.checkItemId)?.label || failure.checkItemId }}
+              ({{ typeof failure.value === 'number' ? failure.value + '일' : failure.value ? '체크' : '체크 해제' }})
+            </template>
           </span>
           <button type="button" class="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white disabled:opacity-50"
             :disabled="attendanceStore.isReadOnly || attendanceStore.loading || attendanceStore.isBatchSaving"
@@ -276,6 +283,8 @@
             </button>
           </template>
         </div>
+        <AbsenceReason v-if="!isAttended(student.id) && !attendanceStore.loading"
+          :student="student" :submitting="submitting" @save="saveCheck(student.id, 'absenceReason', $event)" />
       </div>
     </div>
 
@@ -306,7 +315,9 @@
               :class="isAttended(student.id) ? 'bg-emerald-50/20' : ''"
             >
               <td class="py-3.5 px-3 text-center font-bold text-slate-400">{{ index + 1 }}</td>
-              <td class="py-3.5 px-4 font-black text-slate-900">{{ student.name }}</td>
+              <td class="py-3.5 px-4 font-black text-slate-900">
+                {{ student.name }}
+              </td>
 
               <td
                 v-for="item in tableCheckItems"
@@ -333,6 +344,8 @@
                   <Check v-if="isItemChecked(student.id, item.id)" class="w-5 h-5 stroke-[3]" />
                   <span v-else class="text-xs text-slate-300">•</span>
                 </button>
+                <AbsenceReason v-if="item.id === 'attendance' && !isAttended(student.id) && !attendanceStore.loading"
+                  :student="student" :submitting="submitting" @save="saveCheck(student.id, 'absenceReason', $event)" />
               </td>
 
               <td class="py-3.5 px-4 text-center font-black text-amber-600">
@@ -443,6 +456,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useAuthStore } from '../../stores/authStore';
 import { useChurchStore } from '../../stores/churchStore';
 import { useAttendanceStore } from '../../stores/attendanceStore';
+import AbsenceReason from '../../components/AbsenceReason.vue';
 import { DBService } from '../../api/storage';
 import confetti from 'canvas-confetti';
 import { VBtn } from 'vuetify/components/VBtn';
@@ -451,6 +465,7 @@ import Modal from '../../components/Modal.vue';
 import AttendanceDaySelect from '../../components/AttendanceDaySelect.vue';
 import NewcomerAttendance from '../../components/NewcomerAttendance.vue';
 import { studentAttended } from '../../utils/newcomers.js';
+import { attendanceDateInYear } from '../../utils/sundays.js';
 import { checkCount, checkItemMaxDays } from '../../utils/attendanceChecks.js';
 import { gradeLabel } from '../../utils/studentFields.js';
 import {
@@ -557,15 +572,16 @@ const selectedDateLabel = computed(() => {
   return Number.isNaN(date.getTime()) ? '날짜 선택' : dateFormatter.format(date);
 });
 
-const changeSunday = (dayOffset) => {
-  const d = new Date(attendanceStore.selectedDate);
-  d.setUTCDate(d.getUTCDate() + dayOffset);
-  attendanceStore.setDate(d.toISOString().slice(0, 10));
+const previousWeek = computed(() => attendanceDateInYear(church.currentYear, attendanceStore.selectedDate, -7));
+const nextWeek = computed(() => attendanceDateInYear(church.currentYear, attendanceStore.selectedDate, 7));
+
+const selectDate = value => {
+  if (attendanceDateInYear(church.currentYear, value)) attendanceStore.setDate(value);
 };
 
 const onDateSelect = (e) => {
-  if (e.target.value) attendanceStore.setDate(e.target.value);
-  else e.target.value = attendanceStore.selectedDate;
+  selectDate(e.target.value);
+  e.target.value = attendanceStore.selectedDate;
 };
 
 const isItemChecked = (studentId, itemId) => {

@@ -28,9 +28,17 @@
             <tbody>
               <tr v-for="row in rows" :data-dept="row.departmentId" :key="row.code" class="border-t" :class="{ 'font-bold': appliedCodes.has(row.code) || rosterPreview.has(row.code) }">
                 <td class="p-2">{{ row.departmentName }} {{ row.name }}</td>
-                <td class="p-2 font-bold">{{ row.code }}</td>
+                <td class="p-2 font-bold">
+                  {{ row.assignedCode || row.code }}
+                  <span v-if="row.status === 'conflict'" class="block text-rose-700">
+                    배정 확인 필요 · 예상 {{ row.code }}
+                  </span>
+                </td>
                 <td class="p-2">
-                  <span v-if="usesRegisteredName(row)">{{ row.teacherName }}</span>
+                  <label v-if="row.reuseAccount && !['existing','conflict'].includes(row.status)" class="flex gap-2">
+                    <input type="checkbox" v-model="row.selected" :disabled="busy" /> {{ row.teacherName }} 재배정
+                  </label>
+                  <span v-else-if="usesRegisteredName(row)">{{ row.teacherName }}</span>
                   <input v-else :value="rosterPreview.get(row.code) ?? row.teacherName"
                     :readonly="rosterPreview.has(row.code)" @input="row.teacherName = $event.target.value"
                     :disabled="busy" :aria-label="row.departmentName + ' ' + row.name + ' 담당 선생님'" class="w-full min-w-24 rounded-lg border bg-white p-2 text-slate-900" />
@@ -52,7 +60,7 @@
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import Modal from './Modal.vue';
 import { useChurchStore } from '../stores/churchStore';
-import { classesForYear, initialPassword, credentialCsv, provisionClasses, parseTeacherRoster } from '../utils/classAccounts.js';
+import { classesForYear, initialPassword, credentialCsv, provisionClasses, parseTeacherRoster, classAccountIssue, validateRosterBatch } from '../utils/classAccounts.js';
 import { classProvisioner } from '../api/classAccounts';
 import { authErrorMessage } from '../stores/authStore';
 const church = useChurchStore();
@@ -84,41 +92,57 @@ watch(rosterInput, () => {
   rosterNotice.value = '';
   rosterIssues.value = [];
   appliedRoster.value = '';
+  for (const row of rows.value) {
+    if (!appliedCodes.value.has(row.code)) continue;
+    if (row.reuseAccount) row.selected = false;
+    else if (!usesRegisteredName(row)) row.teacherName = '';
+  }
   appliedCodes.value = new Set();
 });
 const show = computed({get:()=>visible.value,set:value=>{if(!busy.value)visible.value=value;}});
-const labels = {pending:'준비됨',reuse:'기존 계정 재배정 예정',creating:'등록 중',created:'생성 완료',existing:'기존 계정 사용',failed:'실패·재시도 가능'};
+const labels = {pending:'준비됨',reuse:'기존 계정 · 선택 시 재배정',conflict:'배정 확인 필요',creating:'등록 중',created:'생성 완료',existing:'기존 계정 사용',failed:'실패·재시도 가능'};
 const completed = computed(()=>rows.value.filter(r=>['created','existing'].includes(r.status)).length);
 const registerableRows = computed(() => rows.value.filter(row =>
-  !['existing', 'created'].includes(row.status) && (row.reuseAccount || row.teacherName.trim())));
+  !['existing', 'created','conflict'].includes(row.status) && (row.reuseAccount ? row.selected : row.teacherName.trim())));
 const credentialRows = computed(() => rows.value.filter(row =>
-  !row.reuseAccount && row.status !== 'existing' && row.teacherName.trim()));
-const usesRegisteredName = row => row.reuseAccount || ['existing', 'created'].includes(row.status);
+  !row.reuseAccount && !['existing','conflict'].includes(row.status) && row.teacherName.trim()));
+const usesRegisteredName = row => row.reuseAccount || ['existing', 'created','conflict'].includes(row.status);
 async function prepare() {
   if(busy.value)return;
-  if (loadedYear.value === String(church.currentYear)) { visible.value=true; return; }
-  const year=String(church.currentYear);
-  preparedYear.value=year;
   busy.value=true; error.value='';
   try {
-    await church.initChurchData({ preserveSelectedYear: true });
-    if(String(church.currentYear)!==year)return;
-    rows.value=classesForYear(church.groups,year).map(prepareRow);
+    await church.initChurchData();
+    const year=String(church.currentYear);
+    validateRosterBatch([], church.groups, church.teachers, church.years, year);
+    const drafts = new Map(rows.value.filter(r => !usesRegisteredName(r) && !appliedCodes.value.has(r.code)).map(r => [r.code,r.teacherName]));
+    preparedYear.value=year;
+    rows.value=classesForYear(church.groups,year).map(group => {
+      const row = prepareRow(group);
+      if (row.status === 'pending') row.teacherName = drafts.get(row.code) || '';
+      return row;
+    });
+    appliedRoster.value = rosterNotice.value = '';
+    appliedCodes.value = new Set();
     loadedYear.value = year;
     visible.value=true;
-  } catch(err){if(String(church.currentYear)===year){error.value=authErrorMessage(err);visible.value=true;}}
+  } catch(err){error.value=authErrorMessage(err);}
   finally{busy.value=false;}
 }
 function prepareRow(row) {
-  const existing = church.teachers.find(user => user.email?.toLowerCase() === row.email && user.role === 'teacher');
+  const assigned = row.teacherId && church.teachers.find(user => user.id === row.teacherId);
+  const existing = church.teachers.find(user => user.email?.toLowerCase() === row.email);
+  const issue = classAccountIssue(row, row.teacherId ? assigned : existing, church.groups);
   const reuseAccount = !row.teacherId && !!existing;
   return {
     ...row,
+    assignedCode: assigned?.loginCode || assigned?.email,
     teacherName: row.teacherId ? row.teacherName || '' : existing?.name || '',
     password: row.teacherId || reuseAccount ? '' : initialPassword(row.code),
     reuseAccount,
-    status: row.teacherId ? 'existing' : reuseAccount ? 'reuse' : 'pending',
-    error: '',
+    reuseId: reuseAccount ? existing.id : null,
+    selected: false,
+    status: issue ? 'conflict' : row.teacherId ? 'existing' : reuseAccount ? 'reuse' : 'pending',
+    error: issue,
   };
 }
 async function applyRoster() {
@@ -142,9 +166,13 @@ async function applyRoster() {
       onInvalid: issue => issues.push(issue),
       onNewGroup: row => newGroups.push(prepareRow(row)),
     });
-    for (const row of rows.value) {
-      if (names.has(row.code) && ['existing', 'created'].includes(row.status)) {
+    for (const row of [...rows.value, ...newGroups]) {
+      if (!names.has(row.code)) continue;
+      if (row.status === 'conflict') issues.push(row.code + ' ' + row.error);
+      else if (['existing', 'created'].includes(row.status)) {
         issues.push(row.departmentName + ' ' + row.name + '에는 이미 선생님이 배정되어 있습니다.');
+      } else if (row.reuseAccount && row.teacherName.replace(/\s*선생님$/, '') !== names.get(row.code).replace(/\s*선생님$/, '')) {
+        issues.push(row.code + ' 기존 계정 이름과 입력한 이름이 다릅니다. 선생님 관리에서 확인해주세요.');
       }
     }
     rosterIssues.value = issues;
@@ -152,14 +180,15 @@ async function applyRoster() {
     rows.value = [...rows.value.filter(row => !row.newGroup || ['created', 'existing'].includes(row.status) || names.has(row.code)), ...newGroups]
       .sort((a, b) => a.code.localeCompare(b.code));
     appliedRoster.value = rosterInput.value;
-    appliedCodes.value = new Set(names.keys());
     for (const row of rows.value) {
       const name = names.get(row.code);
+      if (row.reuseAccount) row.selected = names.has(row.code);
       if (!name) continue;
       if (!usesRegisteredName(row)) {
         row.teacherName = name;
       }
     }
+    appliedCodes.value = new Set(names.keys());
     rosterNotice.value = names.size
       ? `${names.size}개 목장의 이름을 아래 표에 표시했습니다.`
       : '표에 반영할 명단이 없습니다.';
@@ -179,9 +208,12 @@ async function create() {
   const batchRows=[...registerableRows.value];
   const year=preparedYear.value;
   try {
-    await church.initChurchData({ preserveSelectedYear: true });
-    if(String(church.currentYear)!==year)return;
-    classesForYear(church.groups, year);
+    await church.initChurchData();
+    if(String(church.currentYear)!==year){
+      error.value='활성 연도가 변경되어 등록을 중단했습니다. 연도를 확인하고 다시 열어주세요.';
+      return;
+    }
+    validateRosterBatch(batchRows,church.groups,church.teachers,church.years,year);
     await provisionClasses(batchRows,classProvisioner(church.groups,church.teachers),(code,status,message)=>{
       const row=batchRows.find(r=>r.code===code);row.status=status;row.error=message;
     });
@@ -190,7 +222,7 @@ async function create() {
     if (!failed && String(church.currentYear) === year) {
       rosterNotice.value = `${batchRows.length}개 목장의 계정 등록을 완료했습니다.`;
     }
-    await church.initChurchData({ preserveSelectedYear: true });
+    await church.initChurchData();
   }catch(err){if(String(church.currentYear)===year)error.value=authErrorMessage(err);}
   finally{busy.value=false;}
 }

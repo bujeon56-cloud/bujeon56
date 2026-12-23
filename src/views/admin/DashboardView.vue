@@ -378,7 +378,13 @@
             </thead>
             <tbody class="divide-y divide-slate-100">
               <tr v-for="s in inspectingStudents" :key="s.id">
-                <td class="py-2.5 px-3 font-bold text-slate-800">{{ s.name }}</td>
+                <td class="py-2.5 px-3 font-bold text-slate-800">
+                  {{ s.name }}
+                  <p v-if="!studentAttended(s, attendanceStore.selectedDate, inspectingRecords) && inspectingRecords[s.id]?.absenceReason"
+                     class="mt-1 min-w-36 max-w-64 whitespace-normal break-all text-xs font-medium text-amber-800">
+                    결석 사유 · {{ inspectingRecords[s.id].absenceReason }}
+                  </p>
+                </td>
                 <td v-for="item in church.activeCheckItems" :key="item.id" class="py-2.5 px-2 text-center">
                   <AttendanceDaySelect
                     v-if="checkItemMaxDays(item)"

@@ -105,7 +105,10 @@ export const useAttendanceStore = defineStore('attendance', {
 
       const item = useChurchStore().checkItems.find(item => item.id === checkItemId);
       const maxDays = item ? checkItemMaxDays(item) : 0;
-      if (maxDays ? !Number.isInteger(value) || value < 0 || value > maxDays : typeof value !== 'boolean') {
+      if (checkItemId === 'absenceReason') {
+        if (typeof value !== 'string') throw new Error('결석 사유를 확인해주세요.');
+        value = value.trim();
+      } else if (maxDays ? !Number.isInteger(value) || value < 0 || value > maxDays : typeof value !== 'boolean') {
         throw new Error('체크 값을 확인해주세요.');
       }
 

@@ -4,6 +4,12 @@ function calendarDate(value) {
   const date=new Date(value+'T00:00:00Z');
   return Number.isNaN(date.getTime()) || iso(date)!==value ? null : date;
 }
+export function attendanceDateInYear(year, value, offsetDays = 0) {
+  const date = calendarDate(value);
+  if (!date || date.getUTCFullYear() !== Number(year)) return '';
+  date.setUTCDate(date.getUTCDate() + offsetDays);
+  return date.getUTCFullYear() === Number(year) ? iso(date) : '';
+}
 export function isSunday(value) { const date=calendarDate(value);return !!date && date.getUTCDay()===0; }
 export function sundaysInYear(year) {
   const text=String(year);
