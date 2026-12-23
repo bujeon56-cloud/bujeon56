@@ -172,3 +172,28 @@ test('explicit retry rechecks a previously denied permission and respects contin
   assert.equal(denied.writes.length,0);
   assert.equal(denied.current(),null);
 });
+
+test('remote push diagnostics store only time and display result',async()=>{
+  const source=await readFile('public/push-worker.js','utf8');
+  for(const result of ['accepted','failed','invalid']){
+    let handler, pending, record, calls=0;
+    const registration={scope:'https://example.org/app/',async showNotification(title,options){
+      calls++;
+      if(result==='failed') throw new DOMException('blocked','NotAllowedError');
+      if(options.icon) throw Error('icon unavailable');
+    }};
+    new Function('self','caches',source)({
+      registration,addEventListener(name,fn){if(name==='push') handler=fn;}
+    },{async open(){return {async put(key,res){
+      assert.equal(key,registration.scope+'last-push');
+      record=await res.json();
+    }}}});
+    const start=Date.now();
+    handler({data:{json:()=>result==='invalid'?{}:{title:'private',body:'content'}},waitUntil(p){pending=p;}});
+    if(result==='failed') await assert.rejects(pending,{name:'NotAllowedError'});
+    else await pending;
+    assert.equal(calls,{accepted:2,failed:1,invalid:0}[result]);
+    assert.ok(record.receivedAt>=start && record.receivedAt<=Date.now());
+    assert.deepEqual(record,{receivedAt:record.receivedAt,result});
+  }
+});

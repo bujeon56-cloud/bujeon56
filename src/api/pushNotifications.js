@@ -6,7 +6,7 @@ const configuredKey = import.meta.env.VITE_PUSH_VAPID_PUBLIC_KEY?.trim();
 const publicKey = /^[\w-]{87}$/.test(configuredKey || '') ? configuredKey : defaultPublicKey;
 const ownerKey = 'attendance-reminder-owner';
 
-async function withDeadline(operation, stage, ms=12000) {
+export async function withDeadline(operation, stage, ms=12000) {
   let timer;
   try {
     return await Promise.race([

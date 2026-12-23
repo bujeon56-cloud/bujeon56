@@ -15,7 +15,7 @@
               <span class="whitespace-nowrap rounded-md border border-blue-200 bg-blue-50 px-1.5 text-[10px] font-bold text-blue-700 sm:text-xs">
                 {{ yearLabel }}
               </span>
-              <span class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] font-medium text-slate-600">
+              <span class="hidden min-[390px]:inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] font-medium text-slate-600">
                 <span class="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true"></span>
                 DB 연결
               </span>

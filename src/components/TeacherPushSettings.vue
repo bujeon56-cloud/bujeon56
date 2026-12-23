@@ -11,6 +11,7 @@
       </span>
     </span>
   </button>
+  <PushDiagnostics :group-id="groupId" />
   <div v-if="stage || problem" class="fixed inset-x-3 top-16 z-50 mx-auto max-w-md rounded-xl border-2 border-blue-300 bg-white p-4 text-sm text-slate-900 shadow-lg" role="status">
     <p v-if="stage" class="font-bold">{{ stage }} 중…</p>
     <template v-else>
@@ -47,6 +48,7 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 import { BellOff, BellRing, LoaderCircle } from 'lucide-vue-next';
 import Modal from './Modal.vue';
+import PushDiagnostics from './PushDiagnostics.vue';
 import { db, doc, onSnapshot } from '../api/firebase';
 import { disablePush, enablePush, getPushSubscription, supportsPush } from '../api/pushNotifications';
 

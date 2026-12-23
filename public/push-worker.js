@@ -1,16 +1,34 @@
-self.addEventListener('push', event => {
-  let payload;
+async function handleAttendancePush(event) {
+  const receivedAt = Date.now();
+  let result = 'invalid';
   try {
-    payload = event.data?.json();
-  } catch {
-    return;
+    const payload = event.data?.json();
+    if (!payload?.title || !payload?.body) return;
+    const options = {body:payload.body, data:{attendanceNotice:true}};
+    result = 'failed';
+    try {
+      await self.registration.showNotification(payload.title,{
+        ...options, icon:new URL('pwa-192x192.png', self.registration.scope).href
+      });
+    } catch (error) {
+      if (error.name === 'NotAllowedError') throw error;
+      await self.registration.showNotification(payload.title,options);
+    }
+    result = 'accepted';
+  } finally {
+    // Diagnostic metadata only. Never retain notification content or delivery keys.
+    try {
+      const cache = await caches.open('bujeon-push-diagnostics-v1');
+      const key = new URL('last-push',self.registration.scope).href;
+      await cache.put(key,new Response(JSON.stringify({receivedAt,result})));
+    } catch {
+      // Storage restrictions must not prevent showing a notification.
+    }
   }
-  if (!payload?.title || !payload?.body) return;
-  event.waitUntil(self.registration.showNotification(payload.title, {
-    body: payload.body,
-    icon: new URL('pwa-192x192.png', self.registration.scope).href,
-    data: { attendanceNotice: true },
-  }));
+}
+
+self.addEventListener('push', event => {
+  event.waitUntil(handleAttendancePush(event));
 });
 
 self.addEventListener('notificationclick', event => {
