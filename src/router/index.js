@@ -74,6 +74,12 @@ const routes = [
         component: () => import('../views/admin/TeachersView.vue')
       },
       {
+        path: 'push',
+        name: 'AdminPush',
+        component: () => import('../components/AdminPushPanel.vue'),
+        meta: { requiresAuth: true, role: 'admin' }
+      },
+      {
         path: 'accounts',
         name: 'AdminAccounts',
         component: () => import('../views/admin/AccountsView.vue'),

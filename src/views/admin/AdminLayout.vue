@@ -53,6 +53,9 @@
             <span>선생님 관리</span>
           </router-link>
 
+          <router-link v-if="auth.isAdmin" to="/admin/push" class="flex items-center gap-1 px-3 py-1.5 rounded-xl font-bold text-slate-600 flex-col text-[10px] md:flex-row md:text-xs" exact-active-class="bg-blue-600 !text-white">
+            <Bell class="w-4 h-4" /><span>Push</span>
+          </router-link>
           <router-link v-if="auth.isAdmin" to="/admin/accounts" class="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 flex-shrink-0" :class="$route.path.includes('accounts') ? 'bg-blue-600 text-white shadow-sm shadow-blue-200' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'">
             <KeyRound class="w-4 h-4" /><span>계정 관리</span>
           </router-link>
@@ -93,7 +96,7 @@
     </main>
 
     <!-- Mobile Bottom Navigation for Admin -->
-    <nav aria-label="관리자 메뉴" class="pb-safe fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 sm:grid-cols-8 border-t border-slate-300 bg-slate-100 px-2 pt-1.5 md:hidden [&>a]:min-h-11 [&>a]:justify-center [&>a]:whitespace-nowrap [&>a]:!px-0">
+    <nav aria-label="관리자 메뉴" class="pb-safe fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 sm:grid-cols-9 border-t border-slate-300 bg-slate-100 px-2 pt-1.5 md:hidden [&>a]:min-h-11 [&>a]:justify-center [&>a]:whitespace-nowrap [&>a]:!px-0">
       <router-link 
         to="/admin/dashboard" 
         class="flex flex-col items-center gap-0.5 py-1 px-2 text-[10px] font-bold transition"
@@ -130,6 +133,9 @@
         <span>선생님</span>
       </router-link>
 
+      <router-link v-if="auth.isAdmin" to="/admin/push" class="flex items-center gap-1 px-3 py-1.5 rounded-xl font-bold text-slate-600 flex-col text-[10px] md:flex-row md:text-xs" exact-active-class="bg-blue-600 !text-white">
+        <Bell class="w-4 h-4" /><span>Push</span>
+      </router-link>
       <router-link v-if="auth.isAdmin" to="/admin/accounts" class="flex flex-col items-center gap-0.5 py-1 px-1 text-[10px] font-bold transition" :class="$route.path.includes('accounts') ? 'text-indigo-600' : 'text-slate-400 hover:text-slate-600'">
         <KeyRound class="w-4 h-4" /><span>계정 관리</span>
       </router-link>
@@ -167,7 +173,7 @@
 import { useAuthStore } from '../../stores/authStore';
 import { useChurchStore } from '../../stores/churchStore';
 import AppHeader from '../../components/AppHeader.vue';
-import { BarChart2, Layers, Users, Sliders, Award, KeyRound, Printer, QrCode } from 'lucide-vue-next';
+import { Bell, BarChart2, Layers, Users, Sliders, Award, KeyRound, Printer, QrCode } from 'lucide-vue-next';
 
 const auth = useAuthStore();
 const church = useChurchStore();

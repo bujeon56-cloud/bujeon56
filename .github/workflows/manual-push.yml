@@ -1,0 +1,35 @@
+name: Sunday manual push
+on:
+  schedule:
+    # Korean Sunday, every five minutes
+    - cron: '2-59/5 15-23 * * 6'
+    - cron: '2-59/5 0-14 * * 0'
+concurrency:
+  group: sunday-manual-push
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    if: vars.MANUAL_PUSH_ENABLED != 'false' && github.event.repository.private == false && github.repository == 'bujeon56-cloud/bujeon56'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --omit=dev --ignore-scripts && npm ci --prefix functions --omit=dev --ignore-scripts
+      - run: node functions/send-reminders.js
+        env:
+          PUSH_MODE: manual
+          FIREBASE_WEB_API_KEY: ${{ vars.FIREBASE_WEB_API_KEY }}
+          PUSH_VAPID_SUBJECT: ${{ vars.PUSH_VAPID_SUBJECT }}
+          PUSH_VAPID_PUBLIC_KEY: ${{ vars.PUSH_VAPID_PUBLIC_KEY }}
+          PUSH_VAPID_PRIVATE_KEY: ${{ secrets.PUSH_VAPID_PRIVATE_KEY }}
+          REMINDER_EMAIL: ${{ secrets.REMINDER_EMAIL }}
+          REMINDER_PASSWORD: ${{ secrets.REMINDER_PASSWORD }}

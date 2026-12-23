@@ -56,3 +56,24 @@ test('each assigned group is checked separately even for a shared teacher',async
   assert.deepEqual(checked,['submitted','pending']);
   assert.deepEqual(result,{accepted:1,skipped:1,failed:0});
 });
+
+import {manualRecipients,manualTTL} from '../functions/manualPush.js';
+
+test('Sunday manual requests expire at midnight KST or after one hour',()=>{
+  const start=Date.parse('2027-01-03T00:00:00+09:00');
+  const end=start+86400000;
+  assert.equal(manualTTL(start-1000,new Date(start-1000)),0);
+  assert.equal(manualTTL(start,new Date(start)),3600);
+  assert.equal(manualTTL(start,new Date(start+3600000)),0);
+  assert.equal(manualTTL(end-30000,new Date(end-20000)),20);
+  assert.equal(manualTTL(end-30000,new Date(end)),0);
+});
+
+test('manual push checks both departments and skips stale assignments, other years and duplicate devices',()=>{
+  const groups=['a','a','b','c','d','e'].map((teacherId,i)=>({teacherId,id:String(i),departmentId:i<2?'part1':'part2',year:i===4?'2026':'2027'}));
+  const targets=groups.slice(0,5).map(({id,teacherId})=>({id,teacherId:id==='3'?'old':teacherId}));
+  const devices=groups.map(({teacherId:uid})=>({uid,endpoint:'https://fcm.googleapis.com/'+uid}));
+  const {recipients,missing}=manualRecipients({year:'2027',targets},groups,devices);
+  assert.deepEqual(recipients.map(d=>d.uid),['a','b']);
+  assert.equal(missing,2);
+});

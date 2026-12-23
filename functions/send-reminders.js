@@ -1,3 +1,5 @@
+import { isSunday, seoulDate } from '../src/utils/sundays.js';
+import { processManualJobs } from './processManualJobs.js';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
 import { collection, deleteDoc, doc, getDocs, getFirestore, query, runTransaction, where } from 'firebase/firestore/lite';
@@ -7,16 +9,19 @@ import { reminderDelay, reminderWindow, runReminders } from './reminders.js';
 
 async function main() {
   const env = process.env;
-  const delay = reminderDelay(new Date(), env.REMINDER_SCHEDULE);
+  const manual = env.PUSH_MODE === 'manual';
+  if (manual && !isSunday(seoulDate())) return;
+  const delay = manual ? 0 : reminderDelay(new Date(), env.REMINDER_SCHEDULE);
   if (delay === null) return;
   if (delay) await wait(delay);
   const window = reminderWindow(new Date(), env.REMINDER_SCHEDULE);
-  if (!window) return;
+  if (!manual && !window) return;
   const app = initializeApp({projectId: 'bujeon56-356f9', apiKey: env.FIREBASE_WEB_API_KEY});
   try {
     webPush.setVapidDetails(env.PUSH_VAPID_SUBJECT, env.PUSH_VAPID_PUBLIC_KEY, env.PUSH_VAPID_PRIVATE_KEY);
     await signInWithEmailAndPassword(getAuth(app), env.REMINDER_EMAIL, env.REMINDER_PASSWORD);
     const db = getFirestore(app);
+    if (manual) return await processManualJobs(db);
     const active = await getDocs(query(collection(db,'years'),where('isCurrent','==',true)));
     if (active.size !== 1 || active.docs[0].id !== window.year) {
       console.log('활성 연도와 오늘 날짜가 달라 발송하지 않았습니다.');

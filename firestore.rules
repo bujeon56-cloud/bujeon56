@@ -16,6 +16,34 @@ service cloud.firestore {
     function reminderSender() {
       return signedIn() && exists(/databases/$(database)/documents/reminderSenders/$(request.auth.uid));
     }
+    function koreanSunday() {
+      // Unix epoch was a Thursday. Sunday starts Saturday 15:00 UTC.
+      let offset = request.time.toMillis() % 604800000;
+      return offset >= 226800000 && offset < 313200000;
+    }
+    match /manualPushJobs/{job} {
+      allow read: if admin() || reminderSender();
+      allow create: if admin() && koreanSunday()
+        && request.resource.data.keys().hasOnly(['actor','year','title','body','targets','createdAt','status'])
+        && request.resource.data.actor == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.status == 'pending'
+        && request.resource.data.year.matches('[0-9]{4}')
+        && get(/databases/$(database)/documents/years/$(request.resource.data.year)).data.isCurrent == true
+        && request.resource.data.title is string && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 50
+        && request.resource.data.body is string && request.resource.data.body.size() > 0
+        && request.resource.data.body.size() <= 240
+        && request.resource.data.targets is list && request.resource.data.targets.size() > 0
+        && request.resource.data.targets.size() <= 100;
+      allow update: if reminderSender() && (
+        (resource.data.status == 'pending' && request.resource.data.status in ['sending','expired']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+        || (resource.data.status == 'sending' && request.resource.data.status == 'done'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','accepted','failed','missing'])
+          && request.resource.data.accepted is int && request.resource.data.failed is int
+          && request.resource.data.missing is int));
+    }
     match /reminderDevices/{device} {
       allow read: if reminderSender() || (staff() && resource.data.uid == request.auth.uid);
       allow create, update: if staff() && !admin()

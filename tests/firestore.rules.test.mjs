@@ -197,3 +197,33 @@ test('Sunday reminders require an assigned teacher, active year and missing subm
  await assertFails(claim(sender,'2026-11-08'));
  await assertSucceeds(deleteDoc(subscription(teacher)));
 });
+
+test('manual push jobs are admin only, Sunday only, and sender cannot change targets', async()=>{
+  const {serverTimestamp}=await import('firebase/firestore');
+  const admin=env.authenticatedContext('admin').firestore();
+  const teacher=env.authenticatedContext('teacher').firestore();
+  const sender=env.authenticatedContext('sender').firestore();
+  const job=db=>doc(db,'manualPushJobs','multi');
+  const data={year:'2026',actor:'admin',title:'Reminder',body:'Test',targets:[{id:groupA,teacherId:'teacher'}],status:'pending',createdAt:serverTimestamp()};
+  await env.withSecurityRulesDisabled(async ctx=>{
+    const db=ctx.firestore();
+    await setDoc(doc(db,'reminderSenders','sender'),{});
+    await setDoc(doc(db,'years','2026'),{isCurrent:true});
+  });
+  await assertFails(setDoc(job(teacher),{...data,actor:'teacher'}));
+  await assertFails(setDoc(job(admin),{...data,targets:[]}));
+  const sunday=new Date(Date.now()+9*3600000).getUTCDay()===0;
+  if(sunday) await assertSucceeds(setDoc(job(admin),data));
+  else {
+    await assertFails(setDoc(job(admin),data));
+    await env.withSecurityRulesDisabled(ctx=>setDoc(job(ctx.firestore()),data));
+  }
+  await assertFails(getDoc(job(teacher)));
+  await assertSucceeds(getDoc(job(admin)));
+  await assertSucceeds(getDoc(job(sender)));
+  await assertFails(updateDoc(job(sender),{status:'sending',targets:[]}));
+  await assertFails(updateDoc(job(admin),{status:'sending'}));
+  await assertSucceeds(updateDoc(job(sender),{status:'sending'}));
+  await assertSucceeds(updateDoc(job(sender),{status:'done',accepted:1,failed:0,missing:0}));
+  await assertFails(updateDoc(job(sender),{status:'pending'}));
+});

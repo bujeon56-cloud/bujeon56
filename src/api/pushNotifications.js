@@ -1,5 +1,4 @@
-import { getFunctions, httpsCallable } from 'firebase/functions';
-import { app, auth, db, doc, setDoc, deleteDoc } from './firebase';
+import { auth, db, doc, setDoc, deleteDoc } from './firebase';
 
 const publicKey = import.meta.env.VITE_PUSH_VAPID_PUBLIC_KEY;
 export const remindersEnabled = /^[\w-]{87}$/.test(publicKey || '');
@@ -11,8 +10,6 @@ async function deviceRef(endpoint) {
   return doc(db,'reminderDevices',id);
 }
 
-const functions = getFunctions(app);
-const call = async (name, data) => (await httpsCallable(functions, name)(data)).data;
 
 export function supportsPush() {
   return window.isSecureContext && 'Notification' in window && 'PushManager' in window && 'serviceWorker' in navigator;
@@ -52,5 +49,3 @@ export async function disablePush() {
   localStorage.removeItem(ownerKey);
   await deleteDoc(await deviceRef(subscription.endpoint)).catch(() => {});
 }
-
-export const sendTeacherPush = data => call('sendTeacherPush', data);

@@ -1,71 +1,114 @@
 <template>
-  <details class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-    <summary class="cursor-pointer font-bold text-slate-900">선생님에게 푸시 알림 보내기</summary>
-    <form class="mt-3 grid min-w-0 gap-3 text-sm" @submit.prevent="send">
-      <label class="grid gap-1 font-bold">발송 대상
-        <select v-model="target" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
-          <option value="unsubmitted">미제출 목장</option>
-          <option value="all">전체 선생님</option>
-          <option value="group">특정 목장</option>
-        </select>
+  <form class="mx-auto max-w-4xl space-y-4 p-3 text-slate-800" @submit.prevent="send">
+    <header>
+      <h1 class="text-xl font-black">Push 알림 보내기</h1>
+      <p class="mt-1 text-sm text-slate-600">한국 시간 일요일에만 선택한 반의 담당 선생님에게 보냅니다. 출석 여부와 관계없이 기기당 한 번 발송합니다.</p>
+    </header>
+    <fieldset :disabled="busy" class="space-y-4 rounded-2xl border-2 border-slate-200 bg-white p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-bold">{{ church.currentYear }}년 · <span class="text-blue-700">{{ targets.length }}개 반 선택</span></h2>
+        <button type="button" class="p-2 text-sm font-bold text-blue-700" @click="selected = targets.length === available.length ? [] : available.map(g=>g.id)">
+          {{ targets.length === available.length ? '전체 해제' : '전체 선택' }}
+        </button>
+      </div>
+      <section v-for="(groups,index) in [church.part1Groups,church.part2Groups]" :key="index">
+        <div class="mb-2 flex items-center gap-3">
+          <h3 class="font-bold">{{ index+1 }}부</h3>
+          <button type="button" class="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold" :disabled="!groups.some(assigned)" @click="toggle(groups)">
+            {{ allSelected(groups) ? '선택 해제' : '모두 선택' }}
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          <label v-for="g in groups" :key="g.id" class="flex items-center gap-2 rounded-xl border-2 p-3 text-sm"
+            :class="[selected.includes(g.id) ? 'border-blue-600 bg-blue-50' : 'border-slate-200',assigned(g) ? 'cursor-pointer' : 'opacity-50']">
+            <input v-model="selected" type="checkbox" class="h-5 w-5 shrink-0 accent-blue-600" :value="g.id" :disabled="!assigned(g)" />
+            <span><strong class="block">{{ g.name }}</strong>{{ assigned(g) ? g.teacherName : '미배정' }}</span>
+          </label>
+        </div>
+      </section>
+    </fieldset>
+    <fieldset :disabled="busy" class="space-y-3 rounded-2xl border-2 border-slate-200 bg-white p-4">
+      <label class="block text-sm font-bold">제목
+        <input v-model.trim="title" required maxlength="50" class="mt-1 block w-full rounded-xl border-2 p-3 font-normal" />
       </label>
-      <label v-if="target === 'group'" class="grid gap-1 font-bold">목장
-        <select v-model="groupId" required class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
-          <option disabled value="">목장을 선택해 주세요</option>
-          <option v-for="group in groups" :key="group.id" :value="group.id">{{ group.departmentName }} {{ group.name }}</option>
-        </select>
+      <label class="block text-sm font-bold">내용
+        <textarea v-model.trim="body" required maxlength="240" rows="3" placeholder="선생님에게 전달할 내용을 입력하세요." class="mt-1 block w-full rounded-xl border-2 p-3 font-normal" />
       </label>
-      <label class="grid gap-1 font-bold">제목
-        <input v-model.trim="title" required maxlength="70" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
-      </label>
-      <label class="grid gap-1 font-bold">내용
-        <textarea v-model.trim="body" required maxlength="200" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
-      </label>
-      <p class="text-xs text-slate-600">{{ year }}년 · {{ date }} 기준으로, 알림을 등록한 기기에 발송합니다.</p>
-      <button type="submit" :disabled="busy || !date || !title || !body"
-        class="justify-self-start rounded-lg bg-blue-600 px-4 py-2 font-bold text-white disabled:opacity-50">
-        {{ busy ? '발송 중…' : '푸시 발송' }}
+      <p class="text-xs text-slate-600">잠금 화면에 표시될 수 있으니 학생 이름이나 결석 사유 등 개인정보는 입력하지 마세요.</p>
+      <p class="text-sm">일요일에 약 5분마다 발송 요청을 확인합니다. 지연될 수 있으며 1시간이 지나거나 월요일이 되면 만료됩니다.</p>
+      <p v-if="blocked" class="text-sm font-bold text-amber-800">{{ blocked }}</p>
+      <button :disabled="!!blocked || !targets.length || !title || !body" class="w-full rounded-xl bg-blue-600 py-3 font-bold text-white disabled:opacity-50">
+        {{ busy ? '요청 중…' : targets.length + '개 반에 발송 요청' }}
       </button>
-      <p v-if="feedback" :role="failed ? 'alert' : 'status'" :class="failed ? 'text-rose-700' : 'text-slate-700'">{{ feedback }}</p>
-    </form>
-  </details>
+      <p role="status" class="text-sm font-bold">{{ feedback }}</p>
+    </fieldset>
+    <section class="rounded-2xl border-2 border-slate-200 bg-white p-4">
+      <h2 class="font-bold">최근 발송 요청</h2>
+      <p v-if="historyError" class="text-sm text-red-700">발송 내역을 불러오지 못했습니다.</p>
+      <p v-else-if="!history.length" class="text-sm text-slate-500">발송 요청이 없습니다.</p>
+      <div v-for="job in history" :key="job.id" class="mt-3 border-t pt-3 text-sm">
+        <strong class="break-all">{{ job.title }}</strong> · {{ job.targets.length }}개 반
+        <p class="text-slate-600">{{ job.createdAt?.toDate().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}) }} · {{ status(job) }}</p>
+      </div>
+    </section>
+  </form>
 </template>
 
 <script setup>
-import { ref, watch } from 'vue';
-import { sendTeacherPush } from '../api/pushNotifications';
+import { computed, ref, watch, onUnmounted } from 'vue';
+import { addDoc, collection, limit, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore';
+import { auth, db } from '../api/firebase';
+import { useChurchStore } from '../stores/churchStore';
+import { isSunday, seoulDate } from '../utils/sundays';
 
-const props = defineProps({ year: String, date: String, groups: Array });
-const target = ref('unsubmitted');
-const groupId = ref('');
-const title = ref('출석부 제출 안내');
-const body = ref('');
-const busy = ref(false);
-const failed = ref(false);
-const feedback = ref('');
-watch(() => props.year, () => { groupId.value = ''; });
-
+const church = useChurchStore();
+const selected = ref([]), title = ref('출석부 제출 안내'), body = ref('');
+const busy = ref(false), feedback = ref(''), history = ref([]), historyError = ref(false);
+const now = ref(new Date());
+const timer = setInterval(()=>{ now.value = new Date(); }, 15000);
+const jobs = collection(db,'manualPushJobs');
+const stop = onSnapshot(query(jobs,orderBy('createdAt','desc'),limit(10)), snapshot=>{
+  history.value = snapshot.docs.map(d=>({id:d.id,...d.data()}));
+},()=>{historyError.value=true;});
+onUnmounted(()=>{ clearInterval(timer); stop(); });
+const blocked = computed(()=>{
+  if (!isSunday(seoulDate(now.value))) return '일요일에만 발송할 수 있습니다.';
+  if (!church.years.some(y=>y.isCurrent && y.id===church.currentYear)) return '활성 연도를 선택해 주세요.';
+  return '';
+});
+const assigned = g=>!!g.teacherId;
+const available = computed(()=>[...church.part1Groups,...church.part2Groups].filter(assigned));
+const targets = computed(()=>available.value.filter(g=>selected.value.includes(g.id)));
+watch(()=>church.currentYear,()=>{ selected.value=[]; feedback.value=''; });
+function allSelected(groups) {
+  return groups.some(assigned) && groups.filter(assigned).every(g=>selected.value.includes(g.id));
+}
+function toggle(groups) {
+  const ids = groups.filter(assigned).map(g=>g.id);
+  selected.value = allSelected(groups) ? selected.value.filter(id=>!ids.includes(id)) : [...new Set([...selected.value,...ids])];
+}
+function status(job) {
+  if (job.status==='done') return '기기 접수 '+job.accepted+'건 · 실패 '+job.failed+'건 · 등록 기기 없는 반 '+job.missing+'개';
+  if (job.status==='expired') return '만료';
+  if (job.status==='sending') return '발송 처리 중';
+  if (job.createdAt && (now.value-job.createdAt.toMillis()>=3600000 || seoulDate(now.value)!==seoulDate(job.createdAt.toDate()))) return '만료';
+  return '발송 대기';
+}
 async function send() {
-  if (busy.value) return;
-  const group = props.groups.find(entry => entry.id === groupId.value);
-  const label = target.value === 'unsubmitted' ? '미제출 목장'
-    : target.value === 'all' ? '전체 선생님' : [group?.departmentName, group?.name].filter(Boolean).join(' ');
-  if (!label || !confirm(`${props.date} 기준 ${label}에게 알림을 발송할까요?`)) return;
-  busy.value = true;
-  feedback.value = '';
-  failed.value = false;
+  now.value = new Date();
+  if (busy.value || blocked.value || !targets.value.length || !title.value || !body.value) return;
+  const names = targets.value.map(g=>[g.departmentName,g.name,g.teacherName].join(' '));
+  if (!confirm(names.join(', ')+'\n\n'+title.value+'\n'+body.value+'\n\n위 반에 발송을 요청할까요?')) return;
+  busy.value=true;
+  feedback.value='';
   try {
-    const result = await sendTeacherPush({
-      target: target.value, groupId: groupId.value, year: props.year, date: props.date,
-      title: title.value, body: body.value,
-    });
-    feedback.value = `대상 계정 ${result.accounts}개 · 중계 서버 접수 ${result.sent}기기 · 실패 ${result.failed}기기`;
-    if (!result.devices) feedback.value += ' · 등록된 기기 없음';
-  } catch (error) {
-    failed.value = true;
-    feedback.value = error.code === 'functions/failed-precondition' ? '발송 서버의 알림 설정을 확인해 주세요.' : '발송하지 못했습니다. 발송 서버 연결을 확인해 주세요.';
-  } finally {
-    busy.value = false;
-  }
+    await addDoc(jobs,{year:church.currentYear, actor:auth.currentUser.uid, status:'pending',createdAt:serverTimestamp(),
+      title:title.value,body:body.value,targets:targets.value.map(g=>({id:g.id,teacherId:g.teacherId}))});
+    feedback.value='발송 요청을 등록했습니다. 아래에서 처리 결과를 확인하세요.';
+    selected.value=[];
+    body.value='';
+  } catch {
+    feedback.value='요청을 등록하지 못했습니다. 활성 연도와 관리자 권한을 확인하세요.';
+  } finally { busy.value=false; }
 }
 </script>

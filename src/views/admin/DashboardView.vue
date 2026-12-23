@@ -176,7 +176,6 @@
       </div>
     </div>
 
-    <!-- <AdminPushPanel :year="church.currentYear" :date="attendanceStore.selectedDate" :groups="church.currentGroups" /> -->
 
     <!-- Group-by-Group Attendance Statistics Table -->
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
@@ -432,7 +431,6 @@
 <script setup>
 import AttendanceDaySelect from '../../components/AttendanceDaySelect.vue';
 import NewcomerAttendance from '../../components/NewcomerAttendance.vue';
-// import AdminPushPanel from '../../components/AdminPushPanel.vue';
 import { studentAttended } from '../../utils/newcomers.js';
 import { checkCount, checkItemMaxDays } from '../../utils/attendanceChecks.js';
 import { ref, shallowRef, computed, watch } from 'vue';
