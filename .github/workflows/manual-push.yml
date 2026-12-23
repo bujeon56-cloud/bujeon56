@@ -1,7 +1,17 @@
 name: Manual push
 on:
   schedule:
-    - cron: '2-59/5 * * * *'
+    - cron: '*/5 * * * *'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/manual-push.yml', 'functions/**']
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Check configuration or process pending requests'
+        type: choice
+        options: [check, send]
+        default: check
 concurrency:
   group: manual-push
   cancel-in-progress: false
@@ -11,7 +21,7 @@ permissions:
 
 jobs:
   notify:
-    if: vars.MANUAL_PUSH_ENABLED != 'false' && github.event.repository.private == false && github.repository == 'bujeon56-cloud/bujeon56'
+    if: github.ref == 'refs/heads/main' && vars.MANUAL_PUSH_ENABLED != 'false' && github.event.repository.private == false && github.repository == 'bujeon56-cloud/bujeon56'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -25,6 +35,7 @@ jobs:
       - run: node functions/send-reminders.js
         env:
           PUSH_MODE: manual
+          CHECK_ONLY: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.action != 'send') }}
           FIREBASE_WEB_API_KEY: ${{ vars.FIREBASE_WEB_API_KEY }}
           PUSH_VAPID_SUBJECT: ${{ vars.PUSH_VAPID_SUBJECT }}
           PUSH_VAPID_PUBLIC_KEY: ${{ vars.PUSH_VAPID_PUBLIC_KEY }}

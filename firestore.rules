@@ -18,6 +18,7 @@ service cloud.firestore {
     }
     match /manualPushJobs/{job} {
       allow read: if admin() || reminderSender();
+      allow delete: if admin() && resource.data.status in ['pending','done','expired'];
       allow create: if admin()
         && request.resource.data.keys().hasOnly(['actor','year','title','body','targets','createdAt','status'])
         && request.resource.data.actor == request.auth.uid

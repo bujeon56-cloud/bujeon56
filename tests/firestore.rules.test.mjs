@@ -217,14 +217,23 @@ test('manual push jobs are admin only, every day, and sender cannot change targe
   await assertFails(setDoc(job(teacher),{...data,actor:'teacher'}));
   await assertFails(setDoc(job(admin),{...data,targets:[]}));
   await assertSucceeds(setDoc(job(admin),data));
+  await assertFails(deleteDoc(job(teacher)));
+  await assertFails(deleteDoc(job(sender)));
+  await assertSucceeds(deleteDoc(job(admin)));
+  await assertSucceeds(setDoc(job(admin),data));
   await assertFails(getDoc(job(teacher)));
   await assertSucceeds(getDoc(job(admin)));
   await assertSucceeds(getDoc(job(sender)));
   await assertFails(updateDoc(job(sender),{status:'sending',targets:[]}));
   await assertFails(updateDoc(job(admin),{status:'sending'}));
   await assertSucceeds(updateDoc(job(sender),{status:'sending'}));
+  await assertFails(deleteDoc(job(admin)));
   await assertSucceeds(updateDoc(job(sender),{status:'done',accepted:1,failed:0,missing:0}));
   await assertFails(updateDoc(job(sender),{status:'pending'}));
+  await assertSucceeds(deleteDoc(job(admin)));
+  await assertSucceeds(setDoc(job(admin),data));
+  await assertSucceeds(updateDoc(job(sender),{status:'expired'}));
+  await assertSucceeds(deleteDoc(job(admin)));
 });
 
 test('one device per group: replacement, isolation, status and expiration',async()=>{

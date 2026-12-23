@@ -75,11 +75,19 @@
     </fieldset>
     <section class="rounded-2xl border-2 border-slate-200 bg-white p-4">
       <h2 class="font-bold">최근 발송 요청</h2>
+      <p v-if="deleteError" role="alert" class="text-sm text-red-700">{{ deleteError }}</p>
       <p v-if="historyError" class="text-sm text-red-700">발송 내역을 불러오지 못했습니다.</p>
       <p v-else-if="!history.length" class="text-sm text-slate-500">발송 요청이 없습니다.</p>
       <div v-for="job in history" :key="job.id" class="mt-3 border-t pt-3 text-sm">
-        <strong class="break-all">{{ job.title }}</strong> · {{ job.targets.length }}개 반
-        <p class="text-slate-600">{{ job.createdAt?.toDate().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}) }} · {{ status(job) }}</p>
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <strong class="break-all">{{ job.title }}</strong> · {{ job.targets.length }}개 반
+            <p class="text-slate-600">{{ job.createdAt?.toDate().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}) }} · {{ status(job) }}</p>
+          </div>
+          <button type="button" class="min-h-10 shrink-0 rounded-lg border-2 border-red-200 px-3 font-bold text-red-700 disabled:opacity-40"
+            :disabled="!!deleting || job.status==='sending' || !job.createdAt"
+            :aria-label="job.title+' 발송 기록 삭제'" @click="removeJob(job)">{{ deleting===job.id ? '삭제 중…' : '삭제' }}</button>
+        </div>
       </div>
     </section>
   </form>
@@ -87,7 +95,7 @@
 
 <script setup>
 import { computed, ref, watch, onUnmounted } from 'vue';
-import { addDoc, collection, limit, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore';
+import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../api/firebase';
 import { useChurchStore } from '../stores/churchStore';
 
@@ -97,6 +105,25 @@ const busy = ref(false), feedback = ref(''), history = ref([]), historyError = r
 const now = ref(new Date());
 const timer = setInterval(()=>{ now.value = new Date(); }, 15000);
 const jobs = collection(db,'manualPushJobs');
+const deleting = ref(''), deleteError = ref('');
+async function removeJob(job) {
+  if (deleting.value || job.status==='sending') return;
+  const warning = job.status==='pending' ? '발송 대기 중인 요청은 함께 취소됩니다.' : '이미 전송한 알림은 회수되지 않습니다.';
+  if (!confirm(`「${job.title}」 발송 기록을 삭제할까요?\n${warning}\n삭제한 기록은 복구할 수 없습니다.`)) return;
+  deleting.value=job.id;
+  deleteError.value='';
+  try {
+    const ref=doc(jobs,job.id);
+    await runTransaction(db,async tx=>{
+      const latest=await tx.get(ref);
+      if (!latest.exists()) return;
+      if (latest.data().status!==job.status) throw new Error('status-changed');
+      tx.delete(ref);
+    });
+  } catch (error) {
+    deleteError.value=error.message==='status-changed' ? '발송 상태가 변경됐습니다. 내역을 다시 확인해 주세요.' : '기록을 삭제하지 못했습니다. 권한과 네트워크를 확인해 주세요.';
+  } finally { deleting.value=''; }
+}
 const stop = onSnapshot(query(jobs,orderBy('createdAt','desc'),limit(10)), snapshot=>{
   history.value = snapshot.docs.map(d=>({id:d.id,...d.data()}));
 },()=>{historyError.value=true;});
@@ -131,10 +158,11 @@ function toggle(groups) {
   selected.value = allSelected(groups) ? selected.value.filter(id=>!ids.includes(id)) : [...new Set([...selected.value,...ids])];
 }
 function status(job) {
-  if (job.status==='done') return '기기 접수 '+job.accepted+'건 · 실패 '+job.failed+'건 · 등록 기기 없는 반 '+job.missing+'개';
+  if (job.status==='done') return '중계 서버 접수 '+job.accepted+'건 · 실패 '+job.failed+'건 · 등록 기기 없는 반 '+job.missing+'개';
   if (job.status==='expired') return '만료';
   if (job.status==='sending') return '발송 처리 중';
   if (job.createdAt && now.value-job.createdAt.toMillis()>=3600000) return '만료';
+  if (job.createdAt && now.value-job.createdAt.toMillis()>=600000) return '발송 지연 · 중계 서버 전송 전';
   return '발송 대기';
 }
 async function send() {

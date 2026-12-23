@@ -74,8 +74,8 @@ async function onVisibilityChange() {
   busy.value = true;
   try {
     await refresh();
-  } catch (error) {
-    problem.value = error.message;
+  } catch {
+    subscribed.value = false;
   } finally {
     busy.value = false;
   }
@@ -83,15 +83,15 @@ async function onVisibilityChange() {
 onMounted(async () => {
   stopRegistration = onSnapshot(doc(db,'pushRegistrationStatus',props.groupId),()=>{
     if (subscribed.value) void onVisibilityChange();
-  },()=>{ problem.value='반 알림 등록 상태를 확인하지 못했습니다.'; });
+  },()=>{ subscribed.value=false; });
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('pageshow', onVisibilityChange);
   window.addEventListener('focus', onVisibilityChange);
   try {
     await refresh();
-    pending.value = supportsPush() && !subscribed.value;
-  } catch (error) {
-    problem.value = error.message;
+
+  } catch {
+    subscribed.value = false;
   } finally {
     busy.value = false;
   }
@@ -108,6 +108,11 @@ async function toggle() {
   problem.value = '';
   if (!supportsPush()) {
     alert('아이폰·아이패드에서는 홈 화면에 추가한 출석부 앱을 열어 알림을 등록해 주세요.');
+    return;
+  }
+  if (!subscribed.value && !pending.value) {
+    blocked.value = Notification.permission === 'denied';
+    pending.value = true;
     return;
   }
   pending.value = false;
