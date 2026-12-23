@@ -110,6 +110,13 @@ async function pushClient(failure) {
     writeBatch:()=>({set:(ref,data)=>writes.push({ref,data}),commit:async()=>{
       if(failure==='db')throw Object.assign(new Error(),{name:'FirebaseError',code:'permission-denied'});
     }})};
+  if (failure==='permission-pending') {
+    mocks.Notification.permission='default';
+    mocks.Notification.requestPermission=()=>{
+      setTimeout(()=>{mocks.Notification.permission='granted';},10);
+      return new Promise(()=>{});
+    };
+  }
   const api=new Function(...Object.keys(mocks),source+';return {enablePush,getPushSubscription};')(...Object.values(mocks));
   return {...api,writes,current:()=>subscription};
 }
@@ -139,4 +146,12 @@ test('a stalled browser subscription releases the toggle with a stage-specific t
   const api=await pushClient('stalled');
   await assert.rejects(api.enablePush(),/브라우저 푸시 구독 응답/);
   assert.equal(api.writes.length,0);
+});
+
+test('installed app continues if Android permission changes without resolving the prompt',async()=>{
+  const api=await pushClient('permission-pending');
+  const stages=[];
+  await api.enablePush(stage=>stages.push(stage));
+  assert.equal(stages.at(-1),'Firebase 기기 등록');
+  assert.equal(api.writes.length,2);
 });

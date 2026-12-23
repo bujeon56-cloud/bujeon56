@@ -57,9 +57,27 @@ async function readyRegistration() {
   return navigator.serviceWorker.ready;
 }
 
-export async function enablePush() {
+// Android may resume the installed app before the native permission prompt resolves.
+async function requestPushPermission() {
+  if (Notification.permission !== 'default') return Notification.permission;
+  let timer;
+  try {
+    const prompt = Notification.requestPermission();
+    const changed = new Promise(resolve=>{
+      timer=setInterval(()=>{
+        if (Notification.permission !== 'default') resolve(Notification.permission);
+      },300);
+    });
+    return await withDeadline(Promise.race([prompt,changed]),'알림 권한 요청',15000);
+  } finally {
+    clearInterval(timer);
+  }
+}
+
+export async function enablePush(progress = () => {}) {
   if (!supportsPush()) throw new Error('이 브라우저에서는 알림을 받을 수 없습니다.');
-  const permission = Notification.permission === 'default' ? await withDeadline(Notification.requestPermission(),'알림 권한 요청',30000) : Notification.permission;
+  progress('알림 권한 확인');
+  const permission = await requestPushPermission();
   if (permission !== 'granted') throw new Error('기기의 알림 권한을 허용해 주세요.');
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('로그인 상태를 확인해주세요.');
@@ -67,8 +85,10 @@ export async function enablePush() {
   let subscription;
   let created = false;
   try {
+    progress(stage);
     const registration = await withDeadline(readyRegistration(),stage);
-    stage = '브라우저 푸시 구독';
+    stage = '기존 알림 확인';
+    progress(stage);
     const key = applicationKey();
     const previous = await withDeadline(registration.pushManager.getSubscription(),'기존 알림 확인',5000);
     const oldKey = previous?.options?.applicationServerKey;
@@ -76,16 +96,23 @@ export async function enablePush() {
     if (previous && sameKey && localStorage.getItem(ownerKey) === uid) {
       subscription = previous;
     } else {
-      if (previous) await withDeadline(previous.unsubscribe(),'이전 알림 해제');
+      if (previous) {
+        progress('이전 알림 해제');
+        await withDeadline(previous.unsubscribe(),'이전 알림 해제');
+      }
+      stage = '브라우저 푸시 구독';
+      progress(stage);
       subscription = await withDeadline(registration.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:key }),stage);
       created = true;
     }
     stage = '기기 알림 키 확인';
+    progress(stage);
     const endpoint = subscription.endpoint;
     const keys = {auth:subscriptionKey(subscription,'auth'),p256dh:subscriptionKey(subscription,'p256dh')};
     if (keys.auth.length !== 22 || keys.p256dh.length !== 87) throw new Error('브라우저 알림 키 형식이 올바르지 않습니다.');
     const ref = await withDeadline(deviceRef(endpoint),stage);
     stage = 'Firebase 기기 등록';
+    progress(stage);
     const batch = writeBatch(db);
     batch.set(ref, { uid, endpoint, keys });
     batch.set(doc(db,'pushRegistrationStatus',ref.id), {uid});
