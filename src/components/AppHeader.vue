@@ -25,7 +25,7 @@
       </div>
 
       <!-- Right: User Avatar & Logout -->
-      <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+      <div class="flex items-center gap-0 min-[375px]:gap-1.5 sm:gap-2 flex-shrink-0">
         <!-- User Badge -->
         <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-slate-100/90 rounded-xl text-xs font-bold text-slate-700">
           <div 
@@ -44,8 +44,10 @@
         </div>
 
         <ThemeToggle />
-        <TeacherPushSettings v-if="remindersEnabled && auth.isTeacher" :key="auth.user.id" />
-        <UserManual v-if="church.initialized" :show-on-login="church.manualVisibility[auth.user?.role]" />
+        <TeacherPushSettings v-if="remindersEnabled && auth.isTeacher" :key="auth.user.id"
+          :can-prompt="church.initialized && !manualOpen" />
+        <UserManual v-if="church.initialized" :show-on-login="church.manualVisibility[auth.user?.role]"
+          @visibility="manualOpen = $event" />
         <!-- Logout Button (Large Touch Area) -->
         <VBtn
           type="button"
@@ -85,6 +87,7 @@ import { disablePush, remindersEnabled } from '../api/pushNotifications';
 import { Church, LoaderCircle, LogOut } from 'lucide-vue-next';
 const auth = useAuthStore();
 const church = useChurchStore();
+const manualOpen = ref(false);
 watch(() => church.initialized && auth.user?.id, (id, _, onCleanup) => {
   if (!id) return;
   onCleanup(DBService.watchCheckItems(

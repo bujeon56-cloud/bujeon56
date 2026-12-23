@@ -25,6 +25,7 @@ import { useAuthStore } from '../stores/authStore';
 import Modal from './Modal.vue';
 
 const props = defineProps({ showOnLogin: Boolean });
+const emit = defineEmits(['visibility']);
 const auth = useAuthStore();
 const accountId = computed(() => auth.user?.id);
 const roleLabel = computed(() => auth.isAdmin ? '관리자' : '반 계정');
@@ -48,6 +49,8 @@ watch(accountId, id => {
     // The manual remains available when browser storage is blocked.
   }
 }, { immediate: true });
+
+watch(visible, value => emit('visibility', value), { immediate: true });
 
 watch(() => props.showOnLogin, enabled => {
   if (!enabled && opening.value === 'login') opening.value = null;

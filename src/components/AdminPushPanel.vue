@@ -16,7 +16,7 @@
             <p>자동 알림을 켜 두면 출석부를 제출하지 않았고 새친구를 포함해 출석 체크가 0명인 반에만 보냅니다. 여기서 반을 선택할 필요는 없습니다.</p>
           </div>
         </div>
-        <p class="border-t border-blue-200 pt-2"><strong>알림 받는 방법</strong> · 선생님이 출석부에 로그인한 뒤 상단 종 모양 버튼을 눌러 기기별로 알림을 허용해야 합니다. 아이폰은 먼저 홈 화면에 추가한 앱에서 열어 주세요.</p>
+        <p class="border-t border-blue-200 pt-2"><strong>알림 받는 방법</strong> · 선생님이 출석부에 로그인한 뒤 상단 종 모양 스위치를 켜 기기별로 알림을 허용해야 합니다. 아이폰은 먼저 홈 화면에 추가한 앱에서 열어 주세요.</p>
       </section>
     </header>
     <fieldset :disabled="busy" class="space-y-4 rounded-2xl border-2 border-slate-200 bg-white p-4">
