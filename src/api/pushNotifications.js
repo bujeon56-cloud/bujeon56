@@ -1,7 +1,9 @@
 import { auth, db, doc, writeBatch } from './firebase';
 
-const publicKey = import.meta.env.VITE_PUSH_VAPID_PUBLIC_KEY;
-export const remindersEnabled = /^[\w-]{87}$/.test(publicKey || '');
+// The VAPID public key is distributed to browsers. Cloudflare builds may lack the GitHub Actions variable.
+const defaultPublicKey = 'BOLve8zPaV9tOwwyglzsf4xa28c27PMoxnBlCAN7McUX67wv1mWE6oF0tOmvFP-ohND_u-acy5v6JWVRXtwF9c4';
+const configuredKey = import.meta.env.VITE_PUSH_VAPID_PUBLIC_KEY?.trim();
+const publicKey = /^[\w-]{87}$/.test(configuredKey || '') ? configuredKey : defaultPublicKey;
 const ownerKey = 'attendance-reminder-owner';
 
 async function deviceRef(endpoint) {
@@ -28,7 +30,7 @@ export async function enablePush() {
   const registration = await navigator.serviceWorker.getRegistration();
   if (!registration?.active) throw new Error('앱을 다시 연 뒤 알림을 등록해 주세요.');
   const uid = auth.currentUser?.uid;
-  if (!uid || !remindersEnabled) throw new Error('알림 설정을 확인해주세요.');
+  if (!uid) throw new Error('로그인 상태를 확인해주세요.');
   const previous = await registration.pushManager.getSubscription();
   if (previous) await previous.unsubscribe();
   const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });

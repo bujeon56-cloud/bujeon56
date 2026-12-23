@@ -44,7 +44,7 @@
         </div>
 
         <ThemeToggle />
-        <TeacherPushSettings v-if="remindersEnabled && auth.isTeacher" :key="auth.user.id"
+        <TeacherPushSettings v-if="auth.isTeacher" :key="auth.user.id"
           :can-prompt="church.initialized && !manualOpen" />
         <UserManual v-if="church.initialized" :show-on-login="church.manualVisibility[auth.user?.role]"
           @visibility="manualOpen = $event" />
@@ -83,7 +83,7 @@ import { useChurchStore } from '../stores/churchStore';
 import UserManual from './UserManual.vue';
 import ThemeToggle from './ThemeToggle.vue';
 import TeacherPushSettings from './TeacherPushSettings.vue';
-import { disablePush, remindersEnabled } from '../api/pushNotifications';
+import { disablePush } from '../api/pushNotifications';
 import { Church, LoaderCircle, LogOut } from 'lucide-vue-next';
 const auth = useAuthStore();
 const church = useChurchStore();
@@ -122,7 +122,7 @@ async function handleLogout() {
     });
     if (!isConfirmed) return;
     loggingOut.value = true;
-    if (remindersEnabled && auth.isTeacher) {
+    if (auth.isTeacher) {
       const pushCleanup = disablePush().catch(() => {});
       await Promise.race([pushCleanup, new Promise(resolve => setTimeout(resolve, 1000))]);
     }
