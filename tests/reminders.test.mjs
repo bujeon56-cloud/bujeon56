@@ -117,6 +117,13 @@ async function pushClient(failure) {
       return new Promise(()=>{});
     };
   }
+  if (failure==='permission-restored' || failure==='permission-denied') {
+    mocks.Notification.permission='denied';
+    mocks.Notification.requestPermission=async()=>{
+      if (failure==='permission-restored') mocks.Notification.permission='granted';
+      return mocks.Notification.permission;
+    };
+  }
   const api=new Function(...Object.keys(mocks),source+';return {enablePush,getPushSubscription};')(...Object.values(mocks));
   return {...api,writes,current:()=>subscription};
 }
@@ -154,4 +161,14 @@ test('installed app continues if Android permission changes without resolving th
   await api.enablePush(stage=>stages.push(stage));
   assert.equal(stages.at(-1),'Firebase 기기 등록');
   assert.equal(api.writes.length,2);
+});
+
+test('explicit retry rechecks a previously denied permission and respects continued denial',async()=>{
+  const restored=await pushClient('permission-restored');
+  await restored.enablePush();
+  assert.ok(await restored.getPushSubscription());
+  const denied=await pushClient('permission-denied');
+  await assert.rejects(denied.enablePush(),{code:'push/denied'});
+  assert.equal(denied.writes.length,0);
+  assert.equal(denied.current(),null);
 });

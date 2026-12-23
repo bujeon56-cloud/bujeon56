@@ -20,8 +20,17 @@
     </template>
   </div>
   <Modal :model-value="canPrompt && pending" @close="pending = false"
-    :title="blocked ? '알림이 차단되어 있습니다' : '알림을 받으시겠습니까?'">
-    <p v-if="blocked" class="text-sm leading-6">기기 또는 브라우저 설정에서 이 출석부의 알림을 허용한 뒤 상단 종 모양 스위치를 켜 주세요.</p>
+    :title="blocked ? '출석부 알림 권한 확인' : '알림을 받으시겠습니까?'">
+    <div v-if="blocked" class="space-y-3 text-sm leading-6">
+      <p role="status">{{ retried ? '다시 확인했지만 브라우저가 아직 알림을 허용하지 않았습니다.' : '이 앱에서 브라우저가 출석부 사이트의 알림 권한을 차단으로 보고했습니다.' }}</p>
+      <p class="break-all rounded-lg bg-slate-100 p-2 font-bold text-slate-800">{{ site }}</p>
+      <ol v-if="android" class="list-decimal space-y-2 pl-5">
+        <li>출석부 아이콘을 길게 눌러 앱 정보 → 알림에서 알림을 허용하세요.</li>
+        <li>앱을 설치한 브라우저에서 위 주소를 열고 주소창 왼쪽의 사이트 설정 → 권한 → 알림도 확인하세요.</li>
+        <li>출석부로 돌아와 아래 버튼을 눌러 주세요.</li>
+      </ol>
+      <p v-else>브라우저의 사이트 설정과 기기 설정에서 출석부 알림을 허용한 뒤 다시 확인해 주세요.</p>
+    </div>
     <div v-else class="space-y-2 text-sm leading-6">
       <p>관리자가 우리 반에 보내는 공지와 일요일 출석부 알림을 이 기기에서 받을 수 있습니다.</p>
       <p>일요일 1부 오전 11시, 2부 오후 1시에 출석부를 제출하지 않았고 출석 체크가 0명인 반에만 자동 알림을 보냅니다.</p>
@@ -29,7 +38,7 @@
     </div>
     <template #footer>
       <button type="button" class="rounded-xl px-4 py-3 text-sm font-bold" @click="pending = false">{{ blocked ? '확인' : '나중에' }}</button>
-      <button v-if="!blocked" type="button" :disabled="busy" class="rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white" @click="toggle">알림 받기</button>
+      <button type="button" :disabled="busy" class="rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white" @click="toggle">{{ blocked ? '권한 재확인 후 알림 받기' : '알림 받기' }}</button>
     </template>
   </Modal>
 </template>
@@ -45,13 +54,17 @@ const subscribed = ref(false);
 const busy = ref(true);
 const pending = ref(false);
 const blocked = ref(false);
+const retried = ref(false);
+const site = location.origin;
 const android = /Android/i.test(navigator.userAgent);
 const stage = ref('');
 const problem = ref('');
 async function refresh() {
   if (!supportsPush()) return;
-  blocked.value = Notification.permission === 'denied';
-  subscribed.value = Notification.permission === 'granted' && Boolean(await getPushSubscription());
+  const current = Notification.permission;
+  blocked.value = current === 'denied';
+  if (!blocked.value) retried.value = false;
+  subscribed.value = current === 'granted' && Boolean(await getPushSubscription());
   if (subscribed.value) pending.value = false;
 }
 async function onVisibilityChange() {
@@ -67,6 +80,8 @@ async function onVisibilityChange() {
 }
 onMounted(async () => {
   document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('pageshow', onVisibilityChange);
+  window.addEventListener('focus', onVisibilityChange);
   try {
     await refresh();
     pending.value = supportsPush() && !subscribed.value;
@@ -76,18 +91,17 @@ onMounted(async () => {
     busy.value = false;
   }
 });
-onUnmounted(() => document.removeEventListener('visibilitychange', onVisibilityChange));
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', onVisibilityChange);
+  window.removeEventListener('pageshow', onVisibilityChange);
+  window.removeEventListener('focus', onVisibilityChange);
+});
 
 async function toggle() {
   if (busy.value) return;
   problem.value = '';
   if (!supportsPush()) {
     alert('아이폰·아이패드에서는 홈 화면에 추가한 출석부 앱을 열어 알림을 등록해 주세요.');
-    return;
-  }
-  blocked.value = Notification.permission === 'denied';
-  if (blocked.value) {
-    pending.value = true;
     return;
   }
   pending.value = false;
@@ -99,9 +113,21 @@ async function toggle() {
       subscribed.value = false;
     } else {
       await enablePush(value => { stage.value = value; });
+      blocked.value = false;
+      retried.value = false;
       subscribed.value = true;
     }
   } catch (error) {
+    if (error.code === 'push/denied' || error.name === 'NotAllowedError') {
+      retried.value = blocked.value;
+      blocked.value = true;
+      pending.value = true;
+      return;
+    }
+    if (error.code === 'push/dismissed') {
+      problem.value = '알림 권한 요청이 닫혔습니다. 종 스위치를 눌러 다시 시도해 주세요.';
+      return;
+    }
     problem.value = error.code ? `알림 설정 실패 (${error.name === 'FirebaseError' ? error.code : error.name}). 기기 알림 권한과 네트워크를 확인해 주세요.` : error.message;
   } finally {
     stage.value = '';

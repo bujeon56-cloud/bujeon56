@@ -57,15 +57,16 @@ async function readyRegistration() {
   return navigator.serviceWorker.ready;
 }
 
-// Android may resume the installed app before the native permission prompt resolves.
+// An explicit tap can recheck a permission changed outside the installed app.
 async function requestPushPermission() {
-  if (Notification.permission !== 'default') return Notification.permission;
+  const initial = Notification.permission;
+  if (initial === 'granted') return initial;
   let timer;
   try {
     const prompt = Notification.requestPermission();
     const changed = new Promise(resolve=>{
       timer=setInterval(()=>{
-        if (Notification.permission !== 'default') resolve(Notification.permission);
+        if (Notification.permission !== initial && Notification.permission !== 'default') resolve(Notification.permission);
       },300);
     });
     return await withDeadline(Promise.race([prompt,changed]),'알림 권한 요청',15000);
@@ -78,7 +79,11 @@ export async function enablePush(progress = () => {}) {
   if (!supportsPush()) throw new Error('이 브라우저에서는 알림을 받을 수 없습니다.');
   progress('알림 권한 확인');
   const permission = await requestPushPermission();
-  if (permission !== 'granted') throw new Error('기기의 알림 권한을 허용해 주세요.');
+  if (permission !== 'granted') {
+    const error = new Error('이 출석부 사이트에 알림 권한이 부여되지 않았습니다.');
+    error.code = permission === 'denied' ? 'push/denied' : 'push/dismissed';
+    throw error;
+  }
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('로그인 상태를 확인해주세요.');
   let stage = '출석부 서비스 워커 준비';
