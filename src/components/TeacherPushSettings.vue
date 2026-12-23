@@ -71,12 +71,17 @@ async function toggle() {
   pending.value = false;
   busy.value = true;
   try {
-    if (subscribed.value) await disablePush();
-    else await enablePush();
+    if (subscribed.value) {
+      await disablePush();
+      subscribed.value = false;
+    } else {
+      await enablePush();
+      subscribed.value = true;
+    }
   } catch (error) {
-    alert(error.code ? '알림을 설정하지 못했습니다. 발송 서버와 브라우저 권한을 확인해 주세요.' : error.message);
+    busy.value = false;
+    alert(error.code ? `알림 설정 실패 (${error.name === 'FirebaseError' ? error.code : error.name}). 기기 알림 권한과 네트워크를 확인해 주세요.` : error.message);
   } finally {
-    await refresh();
     busy.value = false;
   }
 }

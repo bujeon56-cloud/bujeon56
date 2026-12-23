@@ -77,3 +77,66 @@ test('manual push checks both departments and skips stale assignments, other yea
   assert.deepEqual(recipients.map(d=>d.uid),['a','b']);
   assert.equal(missing,2);
 });
+
+import { readFile } from 'node:fs/promises';
+
+async function pushClient(failure) {
+  const source=(await readFile('src/api/pushNotifications.js','utf8'))
+    .replace(/^import .*$/m,'').replaceAll('export ','')
+    .replaceAll('import.meta.env','env');
+  const writes=[], storage=new Map();
+  let subscription=null, registered=false;
+  const manager={
+    getSubscription:async()=>subscription,
+    subscribe:async options=>{
+      if(failure==='stalled') return new Promise(()=>{});
+      assert.equal(options.applicationServerKey.byteLength,65);
+      assert.equal(options.applicationServerKey[0],4);
+      if(failure==='browser') throw new DOMException('blocked','NotAllowedError');
+      subscription={options,endpoint:'https://fcm.googleapis.com/test',
+        getKey:name=>new Uint8Array(name==='auth'?16:65).fill(255).buffer,
+        unsubscribe:async()=>{subscription=null;return true;}};
+      return subscription;
+    }
+  };
+  const worker={active:true,scope:'https://example.org/',pushManager:manager};
+  const serviceWorker={getRegistration:async()=>registered?worker:null,
+    register:async()=>{registered=true;},ready:Promise.resolve(worker)};
+  const mocks={env:{BASE_URL:'/'},location:{origin:'https://example.org'},
+    setTimeout:(fn,ms)=>setTimeout(fn,failure==='stalled'?10:ms),
+    window:{isSecureContext:true,PushManager:{},Notification:{}},Notification:{permission:'granted'},
+    navigator:{serviceWorker},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
+    auth:{currentUser:{uid:'teacher'}},db:{},doc:(_,collection,id)=>({collection,id}),
+    writeBatch:()=>({set:(ref,data)=>writes.push({ref,data}),commit:async()=>{
+      if(failure==='db')throw Object.assign(new Error(),{name:'FirebaseError',code:'permission-denied'});
+    }})};
+  const api=new Function(...Object.keys(mocks),source+';return {enablePush,getPushSubscription};')(...Object.values(mocks));
+  return {...api,writes,current:()=>subscription};
+}
+
+test('push enrollment waits for worker, normalizes keys and reuses an owned subscription',async()=>{
+  const api=await pushClient();
+  await api.enablePush();
+  const [device,status]=api.writes;
+  assert.equal(device.ref.id,status.ref.id);
+  assert.match(device.data.keys.auth,/^[A-Za-z0-9_-]{22}$/);
+  assert.match(device.data.keys.p256dh,/^[A-Za-z0-9_-]{87}$/);
+  const first=await api.getPushSubscription();
+  assert.ok(first);
+  await api.enablePush();
+  assert.equal(api.current(),first);
+});
+
+test('push enrollment reports distinct browser and database errors without leaving a failed subscription',async()=>{
+  for(const [failure,code] of [['browser',/NotAllowedError/],['db',/permission-denied/]]) {
+    const api=await pushClient(failure);
+    await assert.rejects(api.enablePush(),code);
+    assert.equal(api.current(),null);
+  }
+});
+
+test('a stalled browser subscription releases the toggle with a stage-specific timeout',async()=>{
+  const api=await pushClient('stalled');
+  await assert.rejects(api.enablePush(),/브라우저 푸시 구독 응답/);
+  assert.equal(api.writes.length,0);
+});

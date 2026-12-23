@@ -6,6 +6,20 @@ const configuredKey = import.meta.env.VITE_PUSH_VAPID_PUBLIC_KEY?.trim();
 const publicKey = /^[\w-]{87}$/.test(configuredKey || '') ? configuredKey : defaultPublicKey;
 const ownerKey = 'attendance-reminder-owner';
 
+async function withDeadline(operation, stage, ms=12000) {
+  let timer;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise((_,reject)=>{
+        timer=setTimeout(()=>reject(new Error(stage+' 응답이 지연되고 있습니다. 네트워크를 확인한 뒤 다시 시도해 주세요.')),ms);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function deviceRef(endpoint) {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
   const id = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('');
@@ -19,32 +33,73 @@ export function supportsPush() {
 
 export async function getPushSubscription() {
   if (!supportsPush() || localStorage.getItem(ownerKey) !== auth.currentUser?.uid) return null;
-  const registration = await navigator.serviceWorker.getRegistration();
-  return registration?.pushManager.getSubscription() ?? null;
+  const registration = await withDeadline(navigator.serviceWorker.getRegistration(),'출석부 서비스 워커 조회',5000);
+  return registration ? withDeadline(registration.pushManager.getSubscription(),'알림 등록 확인',5000) : null;
+}
+
+function applicationKey() {
+  const bytes = atob(publicKey.replace(/-/g,'+').replace(/_/g,'/') + '=');
+  return Uint8Array.from(bytes, c => c.charCodeAt(0));
+}
+
+function subscriptionKey(subscription, name) {
+  const bytes = subscription.getKey(name);
+  if (!bytes) throw new Error('기기 알림 키를 읽지 못했습니다. 앱을 다시 열어 주세요.');
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+}
+
+async function readyRegistration() {
+  const scope = import.meta.env.BASE_URL;
+  const current = await navigator.serviceWorker.getRegistration(scope);
+  if (current?.active && current.scope === new URL(scope, location.origin).href) return current;
+  await navigator.serviceWorker.register(scope + 'sw.js', { scope });
+  return navigator.serviceWorker.ready;
 }
 
 export async function enablePush() {
   if (!supportsPush()) throw new Error('이 브라우저에서는 알림을 받을 수 없습니다.');
-  const permission = await Notification.requestPermission();
+  const permission = Notification.permission === 'default' ? await withDeadline(Notification.requestPermission(),'알림 권한 요청',30000) : Notification.permission;
   if (permission !== 'granted') throw new Error('기기의 알림 권한을 허용해 주세요.');
-  const registration = await navigator.serviceWorker.getRegistration();
-  if (!registration?.active) throw new Error('앱을 다시 연 뒤 알림을 등록해 주세요.');
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('로그인 상태를 확인해주세요.');
-  const previous = await registration.pushManager.getSubscription();
-  if (previous) await previous.unsubscribe();
-  const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });
+  let stage = '출석부 서비스 워커 준비';
+  let subscription;
+  let created = false;
   try {
-    const {endpoint,keys} = subscription.toJSON();
-    const ref = await deviceRef(endpoint);
+    const registration = await withDeadline(readyRegistration(),stage);
+    stage = '브라우저 푸시 구독';
+    const key = applicationKey();
+    const previous = await withDeadline(registration.pushManager.getSubscription(),'기존 알림 확인',5000);
+    const oldKey = previous?.options?.applicationServerKey;
+    const sameKey = oldKey && oldKey.byteLength === key.length && new Uint8Array(oldKey).every((b,i)=>b===key[i]);
+    if (previous && sameKey && localStorage.getItem(ownerKey) === uid) {
+      subscription = previous;
+    } else {
+      if (previous) await withDeadline(previous.unsubscribe(),'이전 알림 해제');
+      subscription = await withDeadline(registration.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:key }),stage);
+      created = true;
+    }
+    stage = '기기 알림 키 확인';
+    const endpoint = subscription.endpoint;
+    const keys = {auth:subscriptionKey(subscription,'auth'),p256dh:subscriptionKey(subscription,'p256dh')};
+    if (keys.auth.length !== 22 || keys.p256dh.length !== 87) throw new Error('브라우저 알림 키 형식이 올바르지 않습니다.');
+    const ref = await withDeadline(deviceRef(endpoint),stage);
+    stage = 'Firebase 기기 등록';
     const batch = writeBatch(db);
     batch.set(ref, { uid, endpoint, keys });
     batch.set(doc(db,'pushRegistrationStatus',ref.id), {uid});
-    await batch.commit();
+    await withDeadline(batch.commit(),stage);
+    stage = '이 기기에 설정 저장';
     localStorage.setItem(ownerKey,uid);
   } catch (error) {
-    await subscription.unsubscribe().catch(() => {});
-    throw error;
+    if (created) subscription.unsubscribe().catch(() => {});
+    const code = error.name === 'FirebaseError' ? error.code : error.name;
+    if (code === 'Error') throw error;
+    const hint = code === 'NotAllowedError' ? '기기와 사이트의 알림 권한을 확인해 주세요.'
+      : code === 'permission-denied' ? '반 계정으로 다시 로그인해 주세요.'
+      : '네트워크를 확인한 뒤 다시 시도해 주세요.';
+    throw new Error(`${stage} 실패 (${code}). ${hint}`);
   }
 }
 
@@ -55,5 +110,5 @@ export async function disablePush() {
   const batch = writeBatch(db);
   batch.delete(ref);
   batch.delete(doc(db,'pushRegistrationStatus',ref.id));
-  await Promise.all([batch.commit(), subscription.unsubscribe().then(() => localStorage.removeItem(ownerKey))]);
+  await withDeadline(Promise.all([batch.commit(), subscription.unsubscribe().then(() => localStorage.removeItem(ownerKey))]),'알림 해제');
 }
