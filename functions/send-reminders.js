@@ -2,10 +2,14 @@ import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
 import { collection, deleteDoc, doc, getDocs, getFirestore, query, runTransaction, where } from 'firebase/firestore/lite';
 import webPush from 'web-push';
-import { reminderWindow, runReminders } from './reminders.js';
+import { setTimeout as wait } from 'node:timers/promises';
+import { reminderDelay, reminderWindow, runReminders } from './reminders.js';
 
 async function main() {
   const env = process.env;
+  const delay = reminderDelay(new Date(), env.REMINDER_SCHEDULE);
+  if (delay === null) return;
+  if (delay) await wait(delay);
   const window = reminderWindow(new Date(), env.REMINDER_SCHEDULE);
   if (!window) return;
   const app = initializeApp({projectId: 'bujeon56-356f9', apiKey: env.FIREBASE_WEB_API_KEY});
@@ -37,7 +41,11 @@ async function main() {
           throw error;
         }
       },
-      send: ({endpoint,keys},payload) => webPush.sendNotification({endpoint,keys},payload,{TTL:900,timeout:10000}),
+      send: ({endpoint,keys},payload) => {
+        const now = new Date();
+        if (!reminderWindow(now, env.REMINDER_SCHEDULE)) return false;
+        return webPush.sendNotification({endpoint,keys},payload,{TTL:59-now.getUTCSeconds(),timeout:10000});
+      },
       expired: device => deleteDoc(doc(db,'reminderDevices',device.id)),
     });
     console.log(result);

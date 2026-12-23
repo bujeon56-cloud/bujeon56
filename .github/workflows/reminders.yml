@@ -1,6 +1,9 @@
 name: Sunday attendance reminders
 on:
   schedule:
+    # Start early to absorb runner delays. The on-hour jobs share the same Firestore claims.
+    - cron: '45 1 * * 0'
+    - cron: '45 3 * * 0'
     - cron: '0 2 * * 0' # Sunday 11:00 KST
     - cron: '0 4 * * 0' # Sunday 13:00 KST
 
@@ -11,7 +14,7 @@ jobs:
   notify:
     if: vars.REMINDERS_ENABLED == 'true' && github.event.repository.private == false && github.repository == 'bujeon56-cloud/bujeon56'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:

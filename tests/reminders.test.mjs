@@ -1,13 +1,15 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import { reminderWindow, runReminders } from '../functions/reminders.js';
+import { reminderDelay, reminderWindow, runReminders } from '../functions/reminders.js';
 
 const first = '0 2 * * 0', second = '0 4 * * 0';
 const at = (time, schedule=first) => reminderWindow(new Date('2027-01-03T'+time+':00+09:00'),schedule);
 test('Sunday Korean time slots exclude early, late and wrong-service executions',()=>{
   assert.equal(at('10:59'),null);
   assert.equal(at('11:00').departmentId,'part1');
-  assert.equal(at('11:59').date,'2027-01-03');
+  assert.equal(at('11:01'),null);
+  assert.equal(at('11:59'),null);
+  assert.equal(at('13:01',second),null);
   assert.equal(at('12:00'),null);
   assert.equal(at('13:00'),null);
   assert.equal(at('13:00',second).departmentId,'part2');
@@ -28,6 +30,29 @@ test('only eligible devices from the selected department and year receive a gene
     },
     send:async(device,payload)=>sent.push([device.uid,JSON.parse(payload).title]),
   };
-  for(const slot of [at('11:00'),at('11:05'),at('13:00',second)]) await runReminders(slot,groups,devices,ops);
+  for(const slot of [at('11:00'),at('11:00'),at('13:00',second)]) await runReminders(slot,groups,devices,ops);
   assert.deepEqual(sent,[['a','소년부 1부 출석부 안내'],['b','소년부 2부 출석부 안내']]);
+});
+
+test('early runners wait until the scheduled Sunday minute only',()=>{
+  for (const [schedule,hour] of [['45 1 * * 0',11],['45 3 * * 0',13]]) {
+    const start = Date.parse('2027-01-03T'+hour+':00:00+09:00');
+    assert.equal(reminderDelay(new Date(start-900000),schedule),900000);
+    assert.equal(reminderWindow(new Date(start-1),schedule),null);
+    assert.ok(reminderWindow(new Date(start+59999),schedule));
+    assert.equal(reminderWindow(new Date(start+60000),schedule),null);
+    for(let day=1;day<=6;day++) assert.equal(reminderDelay(new Date(start+day*86400000),schedule),null);
+  }
+});
+
+test('each assigned group is checked separately even for a shared teacher',async()=>{
+  const groups=['submitted','pending'].map(id=>({id,teacherId:'t',year:'2027',departmentId:'part1'}));
+  const devices=[{id:'d',uid:'t',endpoint:'https://fcm.googleapis.com/test'}];
+  const checked=[];
+  const result=await runReminders(at('11:00'),groups,devices,{
+    claim:async ({groupId})=>{checked.push(groupId);return groupId==='pending';},
+    send:async()=>true
+  });
+  assert.deepEqual(checked,['submitted','pending']);
+  assert.deepEqual(result,{accepted:1,skipped:1,failed:0});
 });
