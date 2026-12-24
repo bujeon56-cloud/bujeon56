@@ -10,11 +10,12 @@ function prepare(env,device,data,ttl) {
     subject:site+'/',publicKey:env.PUSH_VAPID_PUBLIC_KEY,privateKey:env.PUSH_VAPID_PRIVATE_KEY
   });
 }
-async function deliver(env,device,data,ttl) {
+export async function deliver(env,device,data,ttl,transport=fetch) {
   if(ttl<=0) return false;
   const payload=await prepare(env,device,data,ttl);
-  const response=await fetch(device.endpoint,{...payload,redirect:'error',signal:AbortSignal.timeout(8000)});
-  await response.body?.cancel();
+  // Workerd rejects redirect: 'error' at this compatibility date. Never follow a push redirect.
+  const response=await transport(device.endpoint,{...payload,redirect:'manual',signal:AbortSignal.timeout(8000)});
+  await response.body?.cancel().catch(()=>{});
   if(!response.ok) throw Object.assign(Error('push provider'),{statusCode:response.status});
   return true;
 }

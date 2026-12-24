@@ -67,3 +67,28 @@ test('status writes include version preconditions and only changed fields',async
   const result=await database('fake').update({version:'before',namePath:'job'},{status:'done',accepted:1});
   assert.equal(result.version,'after');
 });
+
+import {deliver} from './index.mjs';
+async function probe(){
+  const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+  const key=await crypto.subtle.exportKey('jwk',pair.privateKey);
+  const publicKey=btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey)))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+  const env={PUSH_VAPID_PUBLIC_KEY:publicKey,PUSH_VAPID_PRIVATE_KEY:key.d};
+  const device={endpoint:'https://fcm.googleapis.com/test',keys:{p256dh:publicKey,auth:'AAAAAAAAAAAAAAAAAAAAAA'}};
+  const results=[];
+  for(const status of [201,302,410]){
+    try{
+      const sent=await deliver(env,device,{title:'test',body:'check'},60,async(url,init)=>{
+        const req=new Request(url,init);
+        if(req.redirect!=='manual'||req.method!=='POST'||!req.headers.has('authorization')) throw Error('incorrect request');
+        return new Response(null,{status});
+      });
+      results.push(sent);
+    }catch(e){results.push(e.statusCode||e.message)}
+  }
+  return results;
+}
+
+test('worker sends a signed POST and rejects redirects and expired endpoints',async()=>{
+  assert.deepEqual(await probe(),[true,302,410]);
+});
