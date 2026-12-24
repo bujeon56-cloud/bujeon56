@@ -177,8 +177,57 @@
     </div>
 
 
+    <div role="tablist" aria-label="출석 통계 보기" class="flex gap-1 border-b-2 border-slate-200">
+      <button v-for="(label, index) in ['목장별 현황', '출석 학생 전체']" :key="label"
+        type="button" role="tab" :id="'stats-tab-'+index" :aria-controls="'stats-panel-'+index"
+        :aria-selected="statsTab===index" :tabindex="statsTab===index ? 0 : -1"
+        class="-mb-0.5 flex-1 border-b-4 px-4 py-3 text-sm font-bold sm:flex-none"
+        :class="statsTab===index ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-600'"
+        @click="statsTab=index" @keydown.left.prevent="switchStatsTab" @keydown.right.prevent="switchStatsTab">
+        {{ label }}
+      </button>
+    </div>
+
+    <section v-if="statsTab===1" id="stats-panel-1" role="tabpanel" aria-labelledby="stats-tab-1"
+      class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <header class="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 p-4">
+        <h2 class="text-sm font-extrabold text-slate-800">
+          {{ attendanceStore.selectedDate }} 출석 학생
+          <span v-if="!attendanceStore.loading && !attendanceStore.statsError" class="ml-1 text-blue-700">{{ presentStudents.length }}명</span>
+        </h2>
+        <button type="button" aria-label="출석 학생 목록 새로고침" class="rounded-lg p-2 text-slate-600 hover:bg-slate-200" @click="refreshStats">
+          <RotateCw class="h-4 w-4" />
+        </button>
+      </header>
+      <p v-if="attendanceStore.loading" class="p-5 text-sm">출석 명단을 불러오는 중입니다.</p>
+      <p v-else-if="attendanceStore.statsError" class="p-5 text-sm text-rose-700">명단을 불러오지 못했습니다. 새로고침해 주세요.</p>
+      <p v-else-if="!presentStudents.length" class="p-5 text-sm text-slate-600">선택한 날짜와 부서에 출석한 학생이 없습니다.</p>
+      <table v-else class="w-full table-fixed text-left text-xs sm:text-sm">
+        <thead class="border-b border-slate-200 bg-slate-50 text-slate-600">
+          <tr>
+            <th scope="col" class="px-2 py-3 sm:px-5">목장</th>
+            <th scope="col" class="px-2 py-3 sm:px-5">학생 이름</th>
+            <th scope="col" class="px-2 py-3 sm:px-5">담임 선생님</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <tr v-for="{student,group,newcomer} in presentStudents" :key="student.id">
+            <td class="px-2 py-3 font-bold sm:px-5">
+              <span class="mr-1 inline-block rounded px-1 py-0.5 text-xs" :class="group.departmentId==='part1' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'">{{ group.departmentName }}</span>
+              {{ group.name }}
+            </td>
+            <td class="break-words px-2 py-3 font-bold text-slate-900 sm:px-5">
+              {{ student.name }}
+              <span v-if="newcomer" class="inline-block rounded bg-amber-100 px-1.5 text-xs text-amber-900">새친구</span>
+            </td>
+            <td class="break-words px-2 py-3 text-slate-600 sm:px-5">{{ getFormattedTeacherName(group.teacherName) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
     <!-- Group-by-Group Attendance Statistics Table -->
-    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+    <div v-show="statsTab===0" id="stats-panel-0" role="tabpanel" aria-labelledby="stats-tab-0" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 p-4">
         <div class="font-extrabold text-sm text-slate-800 flex items-center gap-2">
           <span>각 목장별 출석 및 체크 항목 현황</span>
@@ -431,7 +480,8 @@
 <script setup>
 import AttendanceDaySelect from '../../components/AttendanceDaySelect.vue';
 import NewcomerAttendance from '../../components/NewcomerAttendance.vue';
-import { studentAttended } from '../../utils/newcomers.js';
+import { studentAttended, isOnAttendanceRoster } from '../../utils/newcomers.js';
+import { compareStudentNames } from '../../utils/studentFields.js';
 import { checkCount, checkItemMaxDays } from '../../utils/attendanceChecks.js';
 import { ref, shallowRef, computed, watch } from 'vue';
 import { useChurchStore } from '../../stores/churchStore';
@@ -533,7 +583,8 @@ const loadStats = async () => {
   await attendanceStore.loadAllGroupsStatsForDate(church.currentYear, church.currentGroups);
 };
 
-watch([() => attendanceStore.selectedDate, () => church.currentYear], () => loadStats(), { immediate: true });
+const statsTab = ref(0);
+watch([() => attendanceStore.selectedDate, () => church.currentYear, statsTab], loadStats, { immediate: true });
 
 const refreshStats = () => loadStats();
 
@@ -556,6 +607,21 @@ const getGroupStudents = (groupId) => {
 };
 
 const getGroupStatsStudents = groupId => church.getAttendanceStatsStudentsByGroup(groupId, attendanceStore.selectedDate);
+
+function switchStatsTab(event) {
+  statsTab.value = 1 - statsTab.value;
+  event.currentTarget.parentElement.children[statsTab.value].focus();
+}
+const presentStudents = computed(() => {
+  const date = attendanceStore.selectedDate;
+  return displayGroups.value.flatMap(group => {
+    const records = attendanceStore.allDateAttendances[group.id] || {};
+    return getGroupStatsStudents(group.id)
+      .filter(student => studentAttended(student, date, records))
+      .sort(compareStudentNames)
+      .map(student => ({ student, group, newcomer: !isOnAttendanceRoster(student, date) }));
+  });
+});
 
 const getGroupTotalCount = (groupId) => {
   return getGroupStatsStudents(groupId).length;
