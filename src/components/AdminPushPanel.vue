@@ -8,7 +8,7 @@
           <div>
             <h2 class="font-bold text-slate-900">관리자 직접 발송</h2>
             <p>한 반 또는 여러 반을 선택하고 제목과 내용을 입력한 뒤 <strong>발송 요청</strong>을 누르세요. 출석 여부와 관계없이 같은 기기에는 한 번만 보냅니다.</p>
-            <p class="mt-1">약 5분마다 요청을 확인합니다. 처리 결과는 아래 <strong>최근 발송 요청</strong>에서 확인하세요.</p>
+            <p class="mt-1">요청을 저장하면 즉시 발송을 시도합니다. 아래 <strong>최근 발송 요청</strong>에서 처리 결과를 확인하세요. 중계 서버 접수 후에도 휴대폰 설정에 따라 알림이 보이지 않을 수 있습니다.</p>
           </div>
           <div>
             <h2 class="font-bold text-slate-900">자동 출석 알림</h2>
@@ -173,11 +173,21 @@ async function send() {
   busy.value=true;
   feedback.value='';
   try {
-    await addDoc(jobs,{year:church.currentYear, actor:auth.currentUser.uid, status:'pending',createdAt:serverTimestamp(),
+    const job=await addDoc(jobs,{year:church.currentYear, actor:auth.currentUser.uid, status:'pending',createdAt:serverTimestamp(),
       title:title.value,body:body.value,targets:targets.value.map(g=>({id:g.id,teacherId:g.teacherId}))});
-    feedback.value='발송 요청을 등록했습니다. 아래에서 처리 결과를 확인하세요.';
+    feedback.value='발송을 처리하고 있습니다.';
     selected.value=[];
     body.value='';
+    try {
+      const token=await auth.currentUser.getIdToken();
+      const response=await fetch('https://bujeon56-push.bujeon56.workers.dev/jobs/'+job.id,{
+        method:'POST',headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(25000)
+      });
+      if(response.status!==204) throw Error('dispatch');
+      feedback.value='발송 요청을 처리했습니다. 아래에서 접수 건수와 실패 여부를 확인하세요.';
+    } catch {
+      feedback.value='요청은 저장됐지만 즉시 발송 결과를 확인하지 못했습니다. 중복 발송을 피하려면 아래에서 처리 상태를 먼저 확인하세요.';
+    }
   } catch {
     feedback.value='요청을 등록하지 못했습니다. 활성 연도와 관리자 권한을 확인하세요.';
   } finally { busy.value=false; }

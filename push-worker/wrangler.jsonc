@@ -1,0 +1,8 @@
+{
+  "name":"bujeon56-push",
+  "main":"index.mjs",
+  "compatibility_date":"2026-01-01",
+  "workers_dev":true,
+  "preview_urls":false,
+  "triggers":{"crons":["0 2 * * SUN","0 4 * * SUN"]}
+}

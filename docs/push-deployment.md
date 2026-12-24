@@ -1,5 +1,19 @@
 # 주일 출석부 자동 알림
 
+## Cloudflare 발송 Worker
+
+관리자 화면은 요청 저장 직후 `bujeon56-push.bujeon56.workers.dev`에 요청 ID와 Firebase ID 토큰을 전달합니다. Worker는 Firestore 권한으로 요청을 조회하고 저장된 내용과 대상만 사용합니다. 기존 GitHub 작업은 대기 요청을 처리하는 예비 경로입니다. 양쪽 모두 발송 전 해당 요청을 선점합니다. 자동 알림은 같은 반과 날짜의 발송 기록을 공유합니다.
+
+발송 코드 변경 시 저장소 루트에서 다음 명령을 실행합니다. 홈페이지와 별도로 배포합니다.
+
+```sh
+npm ci --prefix push-worker
+node --test push-worker/index.test.mjs
+npx wrangler deploy --config push-worker/wrangler.jsonc
+```
+
+Worker 비밀값은 FIREBASE_WEB_API_KEY, REMINDER_EMAIL, REMINDER_PASSWORD, PUSH_VAPID_PUBLIC_KEY, PUSH_VAPID_PRIVATE_KEY입니다. Cloudflare 전용 계정은 reminderSenders에만 등록합니다. Worker 발송을 중지하려면 해당 계정의 reminderSenders 문서를 삭제합니다. GitHub 예비 작업은 아래 변수를 별도로 변경합니다.
+
 ## 운영 PWA 배포 확인
 
 운영 주소는 https://bujeon56.bujeon56.workers.dev/ 입니다. GitHub Pages와 Cloudflare Workers는 별도로 빌드됩니다. main에 푸시한 뒤 해당 커밋의 Workers Builds 작업과 운영 주소에서 반 계정의 알림 스위치를 확인합니다.
@@ -41,9 +55,9 @@ Cloudflare에 VITE_PUSH_VAPID_PUBLIC_KEY가 없으면 앱에 포함된 공개키
 
 관리자가 요일에 관계없이 활성 연도의 여러 목장을 선택하고 제목과 내용을 입력해 요청합니다. 출석 여부와 관계없이 같은 기기에 한 번만 보냅니다. 자동 알림과 같은 발송 계정과 기기 구독을 사용합니다. 추가 Cloud Functions 배포는 필요 없습니다.
 
-- Manual push 워크플로가 매일 5분 간격으로 요청을 확인합니다. GitHub 예약 실행이 지연되거나 누락될 수 있습니다. 요청한 지 1시간이 지나면 발송하지 않습니다.
+- Cloudflare에서 즉시 처리되지 않은 대기 요청을 Manual push 워크플로가 확인합니다. GitHub 예약 실행은 지연되거나 누락될 수 있습니다. 요청한 지 1시간이 지나면 발송하지 않습니다.
 - GitHub Actions에서 Manual push → Run workflow → check로 발송 없이 설정을 확인합니다. send를 선택하면 유효한 대기 요청을 모두 처리합니다. 발송 코드 배포 시에는 설정만 확인합니다.
 - 관리자가 대기 기록을 삭제하면 요청도 취소됩니다. 발송 중에는 삭제할 수 없습니다. 완료한 기록을 삭제해도 이미 보낸 알림은 회수되지 않습니다.
-- 수동 발송은 기본 활성화됩니다. 중지하려면 GitHub Actions 변수 MANUAL_PUSH_ENABLED를 false로 설정합니다. 자동 출석 알림은 별도 변수 REMINDERS_ENABLED가 true인 경우에만 실행됩니다.
+- GitHub 예비 작업은 MANUAL_PUSH_ENABLED가 false이면 수동 발송을 중지합니다. GitHub 자동 알림은 REMINDERS_ENABLED가 true일 때 실행됩니다. 이 변수들은 Cloudflare에는 적용되지 않습니다.
 - 담당자나 활성 연도가 바뀌면 해당 대상은 제외됩니다. 접수 건수는 중계 서버가 받은 기기 수입니다. 기기 표시나 열람 여부는 확인할 수 없습니다.
 - 발송 요청은 Firestore manualPushJobs에 저장됩니다. 관리자와 발송 계정이 읽을 수 있으므로 개인정보를 적지 마세요. 처리 중 중단된 요청은 중복 방지를 위해 자동으로 재발송하지 않습니다.
