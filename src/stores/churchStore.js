@@ -17,6 +17,7 @@ export const useChurchStore = defineStore('church', {
     years: [],
     groups: [],
     checkItems: [],
+    loginManualEnabled: null,
     students: [],
     teachers: [],
     loading: false,
@@ -27,8 +28,8 @@ export const useChurchStore = defineStore('church', {
     manualVisibility: state => {
       const settings = state.checkItems.find(item => item.id === 'attendance');
       return {
-        admin: settings?.showAdminManual !== false,
-        teacher: settings?.showTeacherManual !== false
+        admin: settings?.showAdminManual === true,
+        teacher: settings?.showTeacherManual === true
       };
     },
     currentTeachers: state => teachersForYear(state.teachers, state.groups, state.currentYear, { useAssignmentName: true }),

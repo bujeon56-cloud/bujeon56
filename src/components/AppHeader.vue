@@ -46,8 +46,8 @@
         <ThemeToggle />
         <TeacherPushSettings v-if="auth.isTeacher && currentGroup" :key="currentGroup.id" :group-id="currentGroup.id"
           :can-prompt="church.initialized && !manualOpen" />
-        <UserManual v-if="church.initialized" :show-on-login="church.manualVisibility[auth.user?.role]"
-          @visibility="manualOpen = $event" />
+        <UserManual v-if="church.initialized" :key="auth.user?.id" :show-on-login="church.loginManualEnabled === true"
+          @visibility="onManualVisibility" />
         <!-- Logout Button (Large Touch Area) -->
         <VBtn
           type="button"
@@ -88,12 +88,26 @@ import { Church, LoaderCircle, LogOut } from 'lucide-vue-next';
 const auth = useAuthStore();
 const church = useChurchStore();
 const manualOpen = ref(false);
+function onManualVisibility(visible) {
+  if (manualOpen.value && !visible) church.loginManualEnabled = false;
+  manualOpen.value = visible;
+}
 watch(() => church.initialized && auth.user?.id, (id, _, onCleanup) => {
-  if (!id) return;
-  onCleanup(DBService.watchCheckItems(
-    items => { if (auth.user?.id === id) church.checkItems = items; },
-    error => console.warn('Could not refresh shared settings:', error)
-  ));
+  if (!id) { manualOpen.value = false; return; }
+  let active = true;
+  function applySettings(items) {
+    if (!active || auth.user?.id !== id) return;
+    church.checkItems = items;
+    const enabled = church.manualVisibility[auth.user.role] === true;
+    // A later toggle may close the login popup, but must never reopen it.
+    if (church.loginManualEnabled === null || !enabled) church.loginManualEnabled = enabled;
+  }
+  if (!DBService.isUsingCloud()) return applySettings(church.checkItems);
+  const stop = DBService.watchCheckItems(applySettings, error => {
+    if (active && auth.user?.id === id) church.loginManualEnabled = false;
+    console.warn('Could not refresh shared settings:', error);
+  });
+  onCleanup(() => { active = false; stop(); });
 }, { immediate: true });
 const router = useRouter();
 const yearLabel = computed(() => {

@@ -40,8 +40,13 @@ const visible = computed({
 });
 const storageKey = id => `bujeon:manual-hidden:${id}`;
 
-watch(accountId, id => {
-  if (!id || !props.showOnLogin) { opening.value = null; return; }
+watch(() => props.showOnLogin, enabled => {
+  const id = accountId.value;
+  if (!enabled || !id) {
+    if (opening.value === 'login') opening.value = null;
+    return;
+  }
+  if (opening.value === 'manual') return;
   opening.value = 'login';
   try {
     if (localStorage.getItem(storageKey(id)) === 'permanent') opening.value = null;
@@ -51,10 +56,6 @@ watch(accountId, id => {
 }, { immediate: true });
 
 watch(visible, value => emit('visibility', value), { immediate: true });
-
-watch(() => props.showOnLogin, enabled => {
-  if (!enabled && opening.value === 'login') opening.value = null;
-});
 
 function hidePermanently() {
   const id = accountId.value;

@@ -348,7 +348,8 @@ export const DBService = {
   },
 
   watchCheckItems(onItems, onError) {
-    return onSnapshot(collection(db, 'checkItems'), snapshot => {
+    return onSnapshot(collection(db, 'checkItems'), { includeMetadataChanges: true }, snapshot => {
+      if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
       onItems(snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })));
     }, onError);
   },

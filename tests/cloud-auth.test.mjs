@@ -134,3 +134,47 @@ test('stale login chunks update the worker and reload once without losing in-pro
   assert.equal(await recoverRoute(error,{matched:[]},browser),false);
   assert.deepEqual(calls,['bujeon-error','update','reload','bujeon-error']);
 });
+
+test('manual popups wait for confirmed settings and follow each role independently', async () => {
+  const {watch,ref,reactive,nextTick,effectScope}=await import('vue');
+  const store=await readFile('src/stores/churchStore.js','utf8');
+  const header=await readFile('src/components/AppHeader.vue','utf8');
+  const storage=await readFile('src/api/storage.js','utf8');
+  const visibility=new Function('return '+store.split('manualVisibility: ')[1].split(',\n    currentTeachers:')[0].split(',\r\n    currentTeachers:')[0])();
+  const subscribe=new Function('onSnapshot','collection','db','return function '+storage.slice(storage.indexOf('watchCheckItems('),storage.indexOf('async getOne(')).trim().slice(0,-1));
+  const attach=new Function('watch','ref','auth','church','DBService',header.slice(header.indexOf('const manualOpen ='),header.indexOf('const router ='))+'\nreturn onManualVisibility');
+  for(const role of ['admin','teacher']){
+    const key=role==='admin'?'showAdminManual':'showTeacherManual';
+    const other=role==='admin'?'showTeacherManual':'showAdminManual';
+    const auth=reactive({user:{id:role,role}});
+    const church=reactive({initialized:true,loginManualEnabled:null,checkItems:[],get manualVisibility(){return visibility(this)}});
+    assert.equal(church.manualVisibility[role],false);
+    let notify;
+    const api={isUsingCloud:()=>true,watchCheckItems:subscribe((_,opts,callback)=>{
+      assert.equal(opts.includeMetadataChanges,true);
+      notify=(data,metadata={})=>callback({metadata,docs:[{id:'attendance',data:()=>data}]});
+      return ()=>{};
+    },()=>{},null)};
+    const scope=effectScope();
+    const visible=scope.run(()=>attach(watch,ref,auth,church,api));
+    notify({[key]:true},{fromCache:true});
+    notify({[key]:true},{hasPendingWrites:true});
+    assert.equal(church.loginManualEnabled,null);
+    notify({[key]:false,[other]:true});
+    assert.equal(church.loginManualEnabled,false);
+    notify({[key]:true});
+    assert.equal(church.loginManualEnabled,false);
+    auth.user=null;
+    await nextTick();
+    church.loginManualEnabled=null;
+    auth.user={id:role,role};
+    await nextTick();
+    notify({[key]:true,[other]:false});
+    assert.equal(church.loginManualEnabled,true);
+    visible(true);
+    visible(false);
+    notify({[key]:true});
+    assert.equal(church.loginManualEnabled,false);
+    scope.stop();
+  }
+});
